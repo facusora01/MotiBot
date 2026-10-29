@@ -1,0 +1,8 @@
+node_modules/
+.env
+*.db
+.wwebjs_auth/
+.wwebjs_cache/
+bot_session/
+bot_session_test/
+.tunnel_url
