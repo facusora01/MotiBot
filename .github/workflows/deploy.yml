@@ -63,7 +63,7 @@ jobs:
             sleep 15
 
             if [ -s .tunnel_url ]; then
-                echo "✅ URL del túnel: $(cat .tunnel_url)"
+                echo "✅ Túnel con URL (no se imprime: los logs son públicos)."
             else
                 echo "⚠️ Advertencia: .tunnel_url vacío todavía (el bot reintenta al leerlo en vivo)."
             fi
