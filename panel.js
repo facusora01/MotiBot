@@ -314,7 +314,7 @@ async function handleAdminPanel(message, client) {
     const { grupo, error } = resolverGrupo(partes[2]);
     if (error) return message.reply(error);
     const nuevo = partes.slice(3).join(" ").trim().slice(0, 100);
-    if (!nuevo) return message.reply("❓ Usá `/admin rename <n> <nombre>`. Ejemplo: `/admin rename 6 Consultorio de Boludos`");
+    if (!nuevo) return message.reply("❓ Usá `/admin rename <n> <nombre>`. Ejemplo: `/admin rename 6 Fútbol de los jueves`");
     db.renombrarGrupo(grupo.group_id, nuevo);
     return message.reply(`🏷️ *${grupo.group_name}* ahora se llama *${nuevo}*.`);
   }
