@@ -1,10 +1,6 @@
 const db = require("./database");
 const { getTunnelUrl } = require("./tunnel-url");
 const { handleAdminPanel, AYUDA: AYUDA_PANEL } = require("./panel");
-const alertas = require("./alertas");
-const matba = require("./matba");
-const carry = require("./carry");
-const historia = require("./historia");
 const live = require("./live");
 
 const { exec } = require("child_process");
@@ -83,7 +79,6 @@ Acá tenés todo lo que puedo hacer por vos y tu equipo:
 ▸ \`/mbot use custom\` — Iniciar transición a frases del equipo
 ▸ \`/mbot use default\` — Volver a las frases clásicas
 ▸ \`/mbot phrase on|off\` — Prender o apagar las frases, cumples e ideas
-▸ \`/mbot market on|off\` — Prender o apagar la pizarra de granos diaria
 
 *📚 Gestión de Frases:*
 ▸ \`/new "Frase" - Autor\` — Sumar a la colección
@@ -99,14 +94,6 @@ Acá tenés todo lo que puedo hacer por vos y tu equipo:
 ▸ \`/idea <recomendación>\` — Proponer una mejora (en una línea)
 ▸ \`/ideas\` — Ver el listado y votar reaccionando con emojis
 ▸ \`/ideas list\` — 🌐 Panel Web con todas las ideas y sus votos (admins)
-
-*🚜 Mercado de granos:*
-▸ \`/mbot market\` — Cotización del día (trigo, soja, maíz, sorgo y girasol)
-▸ \`/mbot alert soja 600000\` — Avisar cuando la pizarra toque ese precio
-▸ \`/mbot alerts\` — Ver las alertas de este chat
-▸ \`/mbot price soja\` — Dónde cae el precio de hoy contra su historia
-▸ \`/mbot carry soja\` — Vender hoy o guardar, con los números a la vista
-▸ \`/mbot grains\` — *Cómo se usa todo esto, explicado*
 
 *🧠 LLM en vivo:*
 ▸ \`/mbot live\` — Charlar con el LLM de alguien del grupo (admins lo prenden)
@@ -128,9 +115,8 @@ Acá tenés todo lo que puedo hacer por vos y tu equipo:
 _💡 Tip: en vez de \`/mbot\` también podés arrobarme: \`@MotiBot phrase\`, \`@MotiBot help\`, etc._
 `.trim();
 
-// Comandos reservados: NO salen en el `/mbot help` de nadie, ni siquiera en un
-// grupo donde el mercado esté habilitado. El único lugar donde se listan es el
-// help que pide el super admin desde su chat privado.
+// Comandos reservados: NO salen en el `/mbot help` de nadie. El único lugar
+// donde se listan es el help que pide el super admin desde su chat privado.
 const HELP_SECRETO = `
 🔐 *Comandos reservados* _(solo vos)_
 
@@ -140,25 +126,14 @@ const HELP_SECRETO = `
 
 const SEPARADOR = "━━━━━━━━━━━━━━━━━━━━";
 
-// Menú de un grupo en modo solo mercado: mostrarle el HELP_TEXT completo sería
-// ofrecerle comandos que ahí no responden.
-const HELP_SOLO_MERCADO = `
-🚜 *MotiBot — Mercado de granos* 🌾
+// Menú de un grupo con las frases apagadas: mostrarle el HELP_TEXT completo
+// sería ofrecerle comandos que ahí no responden.
+const HELP_FRASES_OFF = `
+🤖 *MotiBot* — en este equipo las frases están apagadas
 
-En este equipo estoy solo para la pizarra de cotizaciones:
-
-▸ \`/mbot market\` — Ver la cotización del día
-▸ \`/mbot market on|off\` — Prender o apagar la pizarra diaria (admins)
-▸ \`/mbot alert soja 600000\` — Avisar cuando la pizarra toque ese precio
-▸ \`/mbot price soja\` — Dónde cae el precio de hoy contra su historia
-▸ \`/mbot carry soja\` — Vender hoy o guardar, con los números a la vista
-▸ \`/mbot grains\` — *Cómo se usa todo esto, explicado*
-
-_Todos los días la mando sola, apenas se publica el tablero._
-
-_📖 Cómo se usa todo esto, explicado:_ \`/mbot grains\`
-
-_💡 ¿Quieren además las frases diarias, los cumpleaños y las ideas? Un admin las prende con_ \`/mbot phrase on\`_._
+▸ \`/mbot phrase on\` — Volver a prender las frases, cumples e ideas (admins)
+▸ \`/mbot live\` — Charlar con el LLM de alguien del grupo
+▸ \`/mbot llm\` — Sumar o ver tu LLM
 `.trim();
 
 // Antes estos comandos cortaban en silencio si el chat no estaba registrado, y
@@ -621,30 +596,10 @@ async function handlePrivateCommand(message) {
 
 // Comandos que una persona cualquiera puede usar en el privado del bot. El
 // resto se sigue ignorando en silencio: el privado no es una consola.
-const PRIVADO_PREFIJOS = ["/mbot help", "/mbot mercado", "/mbot phrase", "/mbot frases", "/mbot alerta", "/mbot alertas", "/mbot precio", "/mbot carry", "/mbot granos", "/mbot llm", "/mbot modelos", "/mbot models"];
+const PRIVADO_PREFIJOS = ["/mbot help", "/mbot phrase", "/mbot frases", "/mbot llm", "/mbot modelos", "/mbot models"];
 
 function empiezaConAlguno(lowerBody, prefijos) {
   return prefijos.some((c) => lowerBody === c || lowerBody.startsWith(c + " "));
-}
-
-// Saca los números de un texto, anotando cuáles venían marcados con %. Acepta
-// el símbolo pegado o separado y de los dos lados: en español la convención es
-// posponerlo ("0,35 %"), pero no vale la pena rechazar a quien lo antepone.
-// Acepta coma o punto decimal, que acá se usan las dos.
-//   "0,35% 8"  → [{0.35, pct}, {8}]
-//   "%0,35 8"  → [{0.35, pct}, {8}]
-//   "0.35 % 8" → [{0.35, pct}, {8}]
-//   "3 8"      → [{3}, {8}]
-function extraerValores(texto) {
-  const limpio = String(texto || "").replace(/,/g, ".");
-  const re = /(%\s*)?(\d+(?:\.\d+)?)(\s*%)?/g;
-
-  const valores = [];
-  let m;
-  while ((m = re.exec(limpio)) !== null) {
-    valores.push({ valor: Number(m[2]), esPct: Boolean(m[1] || m[3]) });
-  }
-  return valores;
 }
 
 // En un privado la persona es dueña de su chat: no hay admins que consultar.
@@ -661,145 +616,11 @@ async function asegurarChatPrivado(message, client, chatId) {
   db.registrarChatPrivado(chatId, nombre || "Privado");
 }
 
-// El server puede correr en UTC: la rueda "de hoy" tiene que ser la argentina.
-function hoyArgentinaISO() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Argentina/Buenos_Aires",
-    year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date());
-}
-
-// Cuántas ruedas mirar hacia atrás para las comparaciones: dos años, que cubre
-// el promedio de 90 ruedas y el mínimo/máximo de los últimos 12 meses con
-// margen para feriados.
-function desdeDosAnios(hastaISO) {
-  const d = new Date(`${hastaISO}T00:00:00Z`);
-  d.setUTCFullYear(d.getUTCFullYear() - 2);
-  return d.toISOString().slice(0, 10);
-}
-
-// La cotización del día. Se pide desde varios lados (grupo, privado registrado
-// y privado suelto), así que el manejo del error vive en un solo lugar.
-async function responderCotizacion(message) {
-  try {
-    const { getMercado } = require("./mercado");
-    const { texto } = await getMercado();
-    return message.reply(texto);
-  } catch (error) {
-    console.error("❌ Error leyendo la pizarra de granos:", error.message);
-    return message.reply("⚠️ No pude leer la pizarra de granos ahora mismo. Probá de nuevo en un rato.");
-  }
-}
-
-// De dónde saca el productor los dos números. Sin esto, pedirle
-// "/mbot carry costos 3 8" es pedirle que invente: 3 y 8 no significan nada
-// para alguien que nunca vio la cuenta.
-const EXPLICACION_COSTOS = `
-⚙️ *Los dos números del carry*
-
-El comando lleva dos valores, en este orden:
-
-\`/mbot carry costs <1-almacenaje> <2-tasa>\`
-
-Abajo te explico cada uno. Si preferís un ejemplo ya armado:
-\`/mbot carry costs 0,35% 8\`
-_→ almacenaje 0,35% mensual · tasa 8% anual_
-
-━━━━━━━━━━━━━━━━━━━━
-*1) ALMACENAJE* — lo que te cuesta tener una tonelada guardada un mes.
-
-▸ *Si lo dejás en el acopio:* está en tu liquidación, en el renglón de gastos de almacenaje. Suele venir como un *porcentaje mensual* del valor: cargalo tal cual, con el signo %. Da igual si lo ponés antes o después del número, y si usás coma o punto.
-
-▸ *Si usás silobolsa propia:* sumá bolsa + embolsado + extracción, y dividí por las toneladas que entran y por los meses que la vas a tener.
-_Ejemplo: US$ 400 la bolsa con todo, 200 toneladas, 6 meses → 400 ÷ 200 ÷ 6 = US$ 0,33 por tonelada por mes._
-Sin el signo % lo tomo como dólares por tonelada por mes.
-
-▸ *Si el silo es tuyo y ya está pagado:* podés poner \`0\`.
-
-━━━━━━━━━━━━━━━━━━━━
-*2) TASA* — cuánto te cuesta por año tener la plata inmovilizada en grano en vez de cobrada. Va en *porcentaje anual y en dólares*, sin el signo %.
-
-▸ *Si tenés deuda* (prefinanciación, crédito en dólares, tarjeta agro): poné la tasa de ese crédito, que figura en el contrato o en el resumen. Es lo que te cuesta de verdad seguir esperando.
-
-▸ *Si no tenés deuda:* poné lo que rendiría esa plata colocada en dólares, como un plazo fijo en dólares o una caución. Es lo que dejás de ganar.
-
-▸ *Si no tenés idea:* poné \`0\` y la cuenta sale contando solo el almacenaje. Va a dar mejor que la realidad, pero no te inventa nada.
-
-━━━━━━━━━━━━━━━━━━━━
-*Ejemplos completos*
-
-\`/mbot carry costs 0,35% 8\`
-_Dejo el grano en el acopio, me cobran 0,35% por mes, y mi prefinanciación está al 8% anual._
-
-\`/mbot carry costs 0,33 6\`
-_Silobolsa propia a US$ 0,33 por tonelada por mes, y la plata me rendiría un 6% anual si la tuviera cobrada._
-
-\`/mbot carry costs 0 0\`
-_Silo propio ya pagado y no cuento costo del dinero: el resultado es lo que paga el mercado, sin ningún descuento._
-
-━━━━━━━━━━━━━━━━━━━━
-*¿No tenés ninguno de los dos a mano?*
-Pedí \`/mbot carry soja\` igual: te muestro cuánto paga el mercado por mes de espera, sin suponer nada tuyo. Con eso solo ya podés decidir, porque la pregunta se vuelve \"¿me cuesta más o menos que eso?\".
-`.trim();
-// Guía de las funciones de granos, en castellano y con ejemplos. Existe
-// porque las descripciones de una línea del menú no alcanzan: "carry" es
-// jerga, y quien no conoce la palabra nunca va a tipear el comando para
-// llegar a la explicación que vive adentro. Acá se puede leer antes.
-const GUIA_GRANOS = `
-🚜 *MotiBot y el mercado de granos* 🌾
-
-Cuatro cosas, de la más simple a la más pesada.
-
-*1️⃣ La pizarra del día*
-\`/mbot market\`
-Los precios de hoy de trigo, soja, maíz, sorgo y girasol, con cuánto cambiaron respecto de ayer y el dólar. Un admin puede hacer que llegue sola todos los días con \`/mbot market on\`.
-
-*2️⃣ Que te avisen cuando llegue a un precio*
-\`/mbot alert soja 600000\`
-Vos ponés el número; el día que la pizarra lo toque, te aviso acá. El criterio es tuyo: yo no sugiero precios, solo miro el tablero todos los días, que es lo que vos no podés hacer.
-Te aviso *una sola vez* y la borro, para no repetirlo cada día.
-Ver las tuyas: \`/mbot alerts\` · Borrar: \`/mbot alert delete 1\`
-
-*3️⃣ ¿El precio de hoy es alto o bajo?*
-\`/mbot price soja\`
-Te muestro dónde cae el precio de hoy comparado con su propia historia: el promedio de las últimas 30 y 90 ruedas, el mínimo y el máximo del año, y cuántas de esas ruedas estuvieron por debajo del de hoy.
-Va en dólares y en pesos. *Mirá el de dólares*: el de pesos sube también por inflación y devaluación, así que un \"+8%\" en pesos puede no ser mercado.
-No es un pronóstico. No digo si va a subir ni si conviene vender.
-
-*4️⃣ ¿Vendo ahora o guardo?*
-\`/mbot carry soja\`
-El mercado a término paga un precio distinto por entregar más adelante. Si esa diferencia le gana a lo que te cuesta tener el grano guardado, el mercado te está pagando por esperar. Si no, te está pagando por vender ya.
-
-Funciona *sin configurar nada*: te digo cuánto paga el mercado por mes de espera. Ahí la pregunta se vuelve fácil: ¿guardar te cuesta más o menos que eso?
-
-Y si querés la resta completa, cargás tus dos números una vez. \`/mbot carry costs\` te explica de dónde sacarlos: el almacenaje sale de tu liquidación del acopio o del costo de la silobolsa, y la tasa es la de tu deuda o lo que rendiría esa plata colocada.
-
-No pongo valores por defecto a propósito: el que tiene silo propio y el que alquila tienen respuestas opuestas, y las dos están bien.
-
-━━━━━━━━━━━━━━━━━━━━
-_Todo esto es información de referencia y nunca una recomendación de venta._
-_Fuentes: pizarra Barrilli y Matba Rofex, con la fecha en cada mensaje._
-_Sirve para decidir mejor, no para decidir por vos._
-`.trim();
-
 // Menú del privado: corto, solo lo que ahí se puede hacer.
 const HELP_PRIVADO = `
 🤖 *MotiBot por privado*
 
 Acá podés tener lo tuyo, sin molestar a ningún grupo:
-
-*🚜 Mercado de granos:*
-▸ \`/mbot market\` — Cotización del día
-▸ \`/mbot market on\` — Que te la mande todos los días acá
-▸ \`/mbot market off\` — Dejar de recibirla
-
-*🔔 Alertas de precio:*
-▸ \`/mbot alert soja 600000\` — Avisarte cuando la soja toque ese precio
-▸ \`/mbot alerts\` — Ver las tuyas
-▸ \`/mbot alert delete <n>\` — Borrar una
-▸ \`/mbot price soja\` — Dónde cae el precio de hoy contra su historia
-▸ \`/mbot carry soja\` — Vender hoy o guardar, con tus costos
-▸ \`/mbot grains\` — *Cómo se usa todo esto, explicado*
 
 *✨ Frases:*
 ▸ \`/mbot phrase\` — Una frase ahora (una cada 12 h)
@@ -812,8 +633,6 @@ Acá podés tener lo tuyo, sin molestar a ningún grupo:
 ▸ \`/mbot llm remove\` — Darlo de baja
 ▸ \`/mbot llm api\` — Tu key de Claude: cargarla, verla o borrarla
 ▸ \`/mbot modelos\` — Elegir el modelo de tu key de Claude
-
-_El aviso de una alerta llega solo acá: nadie más lo ve._
 `.trim();
 
 // ─── HANDLER PRINCIPAL ────────────────────────────────────────────────────────
@@ -842,8 +661,8 @@ async function handleCommand(message, client) {
         // seguido que el resto.
         if (lowerBody === "/mbot phrase") return handlePrivateCommand(message);
 
-        // Lo demás que se puede hacer en un privado (mercado, alertas, la
-        // suscripción a las frases). Cualquier otra cosa, silencio.
+        // Lo demás que se puede hacer en un privado (la suscripción a las
+        // frases, el LLM). Cualquier otra cosa, silencio.
         if (!empiezaConAlguno(lowerBody, PRIVADO_PREFIJOS)) return;
       }
 
@@ -851,8 +670,8 @@ async function handleCommand(message, client) {
       // super admin. La librería custom es de un equipo: las frases las
       // escribió gente de ese grupo, para ese grupo, y no tienen por qué
       // aparecer en el chat personal de nadie. Antes esto dependía de si el
-      // privado estaba registrado, y al registrarse (por suscribirse al mercado
-      // o a la frase diaria) empezaba a servir la librería de ese chat.
+      // privado estaba registrado, y al registrarse (por suscribirse a la frase
+      // diaria) empezaba a servir la librería de ese chat.
       if (lowerBody === "/mbot phrase") {
         return handlePrivateCommand(message);
       }
@@ -865,15 +684,12 @@ async function handleCommand(message, client) {
       return handleAdminPanel(message, client);
     }
 
-    // Grupos en modo "solo mercado": el super admin apagó las frases ahí, y
-    // MotiBot deja de atender toda la parte motivacional (frases, cumples,
-    // ideas). No contesta que está apagado ni nada: directamente no escucha,
-    // así en un equipo que solo quiere la pizarra el bot no aparece nunca sin
-    // que lo llamen. Quedan afuera del silencio los comandos que tienen que
-    // funcionar igual: la pizarra, el menú, el alta/baja y el botón de pánico.
-    const SOLO_MERCADO_OK = [
-      "/mbot mercado", "/mbot alerta", "/mbot alertas",
-      "/mbot precio", "/mbot carry", "/mbot granos",
+    // Grupos con las frases apagadas: MotiBot deja de atender toda la parte
+    // motivacional (frases, cumples, ideas). No contesta que está apagado ni
+    // nada: directamente no escucha, así el bot no aparece nunca sin que lo
+    // llamen. Quedan afuera del silencio los comandos que tienen que funcionar
+    // igual: el menú, el alta/baja, el LLM y el botón de pánico.
+    const FRASES_OFF_OK = [
       // Solo el interruptor, no el dispensador: en un grupo sin frases,
       // "/mbot phrase" a secas tiene que seguir sin contestar.
       "/mbot phrase on", "/mbot phrase off", "/mbot frases", "/mbot frases on", "/mbot frases off",
@@ -882,7 +698,7 @@ async function handleCommand(message, client) {
       "/mbot live", "/mbot llm",
     ];
     if (!esChatPrivado(message) && !db.isPhrasesEnabled(groupId) &&
-        !empiezaConAlguno(lowerBody, SOLO_MERCADO_OK)) {
+        !empiezaConAlguno(lowerBody, FRASES_OFF_OK)) {
       return;
     }
 
@@ -1260,309 +1076,13 @@ async function handleCommand(message, client) {
       return live.comandoLive(message, client, arg);
     }
 
-    // --- guía de granos ---
-    // Sin gate de mercado prendido: es justamente lo que alguien lee para
-    // saber si le sirve prenderlo.
-    if (subcommand === "granos" || subcommand === "grano") {
-      return message.reply(GUIA_GRANOS);
-    }
-
-    // --- precio: dónde cae el de hoy contra su propia historia ---
-    // Descriptivo, nunca predictivo: promedios, mínimo y máximo, y en qué
-    // percentil del último año cae hoy. Ni tendencias ni proyecciones: con
-    // una serie de precios spot se fabrican señales que suenan seguras y no
-    // valen nada.
-    if (subcommand === "precio" || subcommand === "carry") {
-      // Mismo criterio que la cotización: donde la pizarra está apagada,
-      // esto tampoco corresponde.
-      if (!esChatPrivado(message) && !db.isMarketEnabled(groupId)) {
-        return message.reply("🔕 La pizarra de granos está apagada en este equipo.\n\n_Un admin puede prenderla con_ `/mbot market on`.");
-      }
-
-      // /mbot carry costos <almacenaje> <tasa>
-      if (subcommand === "carry" && (arg === "costos" || arg === "costo")) {
-        // Se parsea todo lo que sigue a "costos" de una, en vez de por token:
-        // el % puede ir pegado, antes, después o separado por un espacio, y
-        // partir por espacios rompía la forma "0,35 % 8". El % lo pone la
-        // persona como le salga; el orden de los valores es lo único que
-        // importa (primero almacenaje, después tasa).
-        const valores = extraerValores(parts.slice(3).join(" "));
-        const esPct = valores[0]?.esPct || false;
-        const almacenaje = valores[0]?.valor;
-        const tasa = valores[1]?.valor;
-
-        // Sin dos números no hay nada que guardar. El chequeo es sobre la
-        // CANTIDAD de valores y no sobre Number(): Number("") es 0, no NaN, y
-        // un `/mbot carry costs` pelado llegaba a guardar "almacenaje gratis
-        // y dinero gratis" en silencio, supuestos con los que cualquier carry
-        // da positivo. Un cero explícito sí vale (silo propio ya pagado).
-        const faltanDatos = valores.length < 2;
-
-        // Un almacenaje en dólares por encima de 50 es un error de tipeo; en
-        // porcentaje, cualquier cosa arriba de 5% mensual también.
-        const topeAlmacenaje = esPct ? 5 : 50;
-
-        if (faltanDatos ||
-            !Number.isFinite(almacenaje) || almacenaje < 0 || almacenaje > topeAlmacenaje ||
-            !Number.isFinite(tasa) || tasa < 0 || tasa > 100) {
-          return message.reply(
-            EXPLICACION_COSTOS
-          );
-        }
-
-        if (!(await puedeConfigurar(message, client))) {
-          return message.reply("🔒 ¡Alto ahí! Solo los administradores del equipo pueden cambiar esto.");
-        }
-
-        // group_settings tiene una foreign key contra groups: guardar sobre un
-        // chat que nunca se registró tira SQLITE_CONSTRAINT. En un privado lo
-        // registramos al vuelo (la persona está configurando lo suyo); en un
-        // grupo hace falta el /mbot add de siempre.
-        if (esChatPrivado(message)) {
-          await asegurarChatPrivado(message, client, groupId);
-        } else if (!db.getGroup(groupId)?.active) {
-          return message.reply(NO_REGISTRADO);
-        }
-
-        db.setCarryCostos(groupId, almacenaje, esPct ? "pct" : "usd", tasa);
-        return message.reply(
-          `⚙️ Anotado: almacenaje *${esPct ? `${String(almacenaje).replace(".", ",")}% mensual del valor` : `US$ ${String(almacenaje).replace(".", ",")}/t/mes`}* y costo del dinero *${tasa}% anual* en dólares.` +
-          `\n\nAhora podés pedir \`/mbot carry soja\` (o trigo, o maíz).`
-        );
-      }
-
-      const grano = alertas.parsearGrano(arg);
-      if (!grano) {
-        return message.reply(
-          subcommand === "precio"
-            ? "📊 `/mbot price <grano>` — dónde cae el precio de hoy contra su historia." + `\n\n` + "Granos: trigo, soja, maíz, sorgo, girasol."
-            : "🚜 `/mbot carry <grano>` — vender hoy o guardar, con los números a la vista." + `\n\n` + "Granos con futuros: soja, trigo, maíz." + `\n\n` + "_Funciona sin configurar nada: te digo cuánto paga el mercado por mes de espera. Si además cargás tus costos con_ `/mbot carry costs`_, hago la resta completa._"
-        );
-      }
-
-      const hoyISO = hoyArgentinaISO();
-
-      if (subcommand === "precio") {
-        try {
-          const serie = await historia.serieParaComparar(grano, hoyISO, carry.MINIMO_UTIL);
-          if (!serie.length) {
-            return message.reply(`⚠️ No conseguí historia de ${alertas.nombreGrano(grano)} ahora mismo. Probá en un rato.`);
-          }
-          return message.reply(carry.mensajeComparacion(grano, serie));
-        } catch (error) {
-          console.error("❌ Error leyendo la historia de Matba Rofex:", error.message);
-          return message.reply("⚠️ No pude leer la historia del mercado ahora mismo. Probá de nuevo en un rato.");
-        }
-      }
-
-      // --- carry ---
-      if (!matba.tieneFuturos(grano)) {
-        return message.reply(
-          `📉 *${alertas.nombreGrano(grano)}* no cotiza a término en Matba Rofex, así que no hay futuro contra el cual comparar y el carry no se puede calcular.` +
-          `\n\n_Con futuros: soja, trigo y maíz._`
-        );
-      }
-
-      // Sin costos cargados NO cortamos: se muestra lo que paga el mercado por
-      // mes de espera, que no supone nada del productor. Antes esto era un muro
-      // y dejaba la función inservible para quien no tenía los números a mano —
-      // que es casi todo el mundo la primera vez.
-      const costos = db.getCarryCostos(groupId);
-
-      try {
-        const [disponible, posiciones] = await Promise.all([
-          matba.getDisponible(grano, hoyISO),
-          matba.getFuturos(grano, hoyISO),
-        ]);
-
-        if (!disponible.usd || !posiciones.length) {
-          return message.reply(
-            `⚠️ No conseguí precios de ${alertas.nombreGrano(grano)} en los últimos días. Probá más tarde.`
-          );
-        }
-
-        // La fecha del mensaje es la de la rueda que estamos mostrando, no la
-        // de hoy: a la mañana el cierre vigente es el de ayer, y decir "hoy"
-        // sería falso.
-        const fechaRueda = posiciones[0]?.rueda || disponible.rueda || hoyISO;
-
-        // Solo las posiciones con interés abierto de verdad: las de dos
-        // contratos tienen precio publicado pero no son un mercado.
-        const liquidas = posiciones.filter((p) => p.interesAbierto >= 100).slice(0, 4);
-        const elegidas = liquidas.length ? liquidas : posiciones.slice(0, 3);
-
-        if (!costos) {
-          return message.reply(
-            carry.mensajeCarryMercado(grano, {
-              spotUsd: disponible.usd,
-              spotArs: disponible.ars,
-              posiciones: elegidas,
-              fecha: fechaRueda,
-            })
-          );
-        }
-
-        let dolar = null;
-        try {
-          const { getMercado } = require("./mercado");
-          dolar = (await getMercado())?.dolar?.venta ?? null;
-        } catch (e) { /* la conversión a pesos es opcional */ }
-
-        // El almacenaje puede estar cargado como porcentaje del valor: se
-        // resuelve a dólares con el disponible de HOY, no con el de cuando se
-        // configuró, que es como lo cobra el acopio.
-        const almacenajeMes = carry.almacenajeMensualUsd(costos, disponible.usd);
-        const textoAlmacenaje =
-          costos.unidad === "pct"
-            ? `${String(costos.almacenaje).replace(".", ",")}% mensual _(US$ ${almacenajeMes.toFixed(2).replace(".", ",")}/t/mes hoy)_`
-            : null;
-
-        return message.reply(
-          carry.mensajeCarry(grano, {
-            spotUsd: disponible.usd,
-            spotArs: disponible.ars,
-            posiciones: elegidas,
-            almacenajeMes,
-            textoAlmacenaje,
-            tasaAnual: costos.tasaAnual,
-            fecha: fechaRueda,
-            dolar,
-          })
-        );
-      } catch (error) {
-        console.error("❌ Error calculando el carry:", error.message);
-        return message.reply("⚠️ No pude leer los futuros ahora mismo. Probá de nuevo en un rato.");
-      }
-    }
-
-    // --- alertas de precio ---
-    // Van antes de la validación de argumentos porque llevan dos (grano y
-    // precio) y esas listas asumen uno solo. El umbral lo pone la persona:
-    // MotiBot no sugiere números ni dice si conviene vender, solo avisa que
-    // se tocó el precio que le pidieron mirar.
-    if (subcommand === "alerta" || subcommand === "alertas") {
-      const USO_ALERTA =
-        "🔔 *Alertas de precio*\n\n`/mbot alert <grano> <precio>`\n\nEjemplo: `/mbot alert soja 600000` — te aviso el día que la pizarra la toque.\nGranos: trigo, soja, maíz, sorgo, girasol.\n\nVer las que tenés: `/mbot alerts`\nBorrar una: `/mbot alert delete <n>`";
-
-      // Listado: /mbot alertas, o /mbot alerta list.
-      const pideListado =
-        subcommand === "alertas" || ["list", "lista", "ver"].includes(arg);
-
-      if (pideListado) {
-        const mias = db.getAlertasDeChat(groupId);
-        if (!mias.length) {
-          return message.reply("🔔 No hay ninguna alerta en este chat." + `\n\n` + USO_ALERTA);
-        }
-        return message.reply(
-          `🔔 *Alertas de este chat* (${mias.length})\n\n` +
-          mias.map((a, i) => alertas.describir(a, i)).join("\n") +
-          `\n\n_Borrar una:_ \`/mbot alert delete <n>\``
-        );
-      }
-
-      // Borrado: /mbot alerta borrar <n>, por el número del listado.
-      if (arg === "borrar" || arg === "borra" || arg === "delete") {
-        const mias = db.getAlertasDeChat(groupId);
-        const n = parseInt(parts[3], 10);
-
-        if (!Number.isInteger(n) || n < 1 || n > mias.length) {
-          return message.reply(
-            mias.length
-              ? `❌ Elegí un número del 1 al ${mias.length} (mirá \`/mbot alerts\`).`
-              : "🔔 No hay ninguna alerta para borrar en este chat."
-          );
-        }
-
-        const victima = mias[n - 1];
-        db.deleteAlerta(groupId, victima.id);
-        return message.reply(
-          `🗑️ Listo, borré la alerta de *${alertas.nombreGrano(victima.producto)}* en $ ${alertas.pesos(victima.objetivo)}.`
-        );
-      }
-
-      if (!arg) return message.reply(USO_ALERTA);
-
-      // Alta: /mbot alerta <grano> <precio>
-      const grano = alertas.parsearGrano(arg);
-      if (!grano) {
-        return message.reply(`❌ No conozco el grano "${arg}".` + `\n\n` + USO_ALERTA);
-      }
-
-      const objetivo = alertas.parsearMonto(parts.slice(3).join(""));
-      if (!objetivo) {
-        return message.reply("❌ No entendí el precio. Escribilo en pesos por tonelada: `600000`, `600.000` o `600k`." + `\n\n` + USO_ALERTA);
-      }
-
-      if (db.countAlertasDeChat(groupId) >= db.MAX_ALERTAS_POR_CHAT) {
-        return message.reply(
-          `❌ Este chat ya tiene ${db.MAX_ALERTAS_POR_CHAT} alertas, que es el tope. Borrá alguna con \`/mbot alert delete <n>\`.`
-        );
-      }
-
-      // Necesitamos el precio de hoy para saber si la alerta espera una suba
-      // o una baja. Sin pizarra no se puede crear bien, y crearla con una
-      // dirección inventada haría que dispare cuando no corresponde.
-      let precioHoy = null;
-      let fechaPizarra = null;
-      let hayPizarra = false;
-      let enPizarra = false;
-      try {
-        const { getMercado } = require("./mercado");
-        const mercado = await getMercado();
-        hayPizarra = true;
-        fechaPizarra = mercado.fecha;
-        const fila = mercado.granos.find((g) => g.codigo === grano);
-        enPizarra = Boolean(fila);
-        precioHoy = Number.isFinite(fila?.importe) ? fila.importe : null;
-      } catch (error) {
-        console.error("❌ No pude leer la pizarra para crear la alerta:", error.message);
-      }
-
-      // Un grano puede estar en la pizarra solo con plazas en dólares (el
-      // girasol, por ejemplo, que muchos días no cotiza en Rosario). Las alertas
-      // van en pesos, así que ahí no hay contra qué compararlas: no es lo mismo
-      // que la pizarra no haya cargado, y decirlo mal manda a reintentar al pedo.
-      if (precioHoy === null && hayPizarra) {
-        return message.reply(
-          `⚠️ ${alertas.nombreGrano(grano)} hoy no tiene precio en pesos en la pizarra` +
-            `${enPizarra ? " (solo cotizó en dólares en las plazas de puerto)" : ""}, ` +
-            "así que no puedo armar una alerta en pesos. Probá mañana."
-        );
-      }
-
-      if (precioHoy === null) {
-        return message.reply("⚠️ No pude leer la pizarra ahora mismo, así que no sé si esperar una suba o una baja. Probá de nuevo en un rato.");
-      }
-
-      const direccion = alertas.direccionPara(precioHoy, objetivo);
-      const quien = await nombreDeMensaje(client, message);
-      const userId = message.author || message.from;
-
-      db.addAlerta(groupId, userId, quien, grano, direccion, objetivo);
-
-      const nombre = alertas.nombreGrano(grano);
-      const emoji = alertas.emojiGrano(grano);
-      const distancia = Math.abs(objetivo - precioHoy);
-      const pct = precioHoy ? (distancia / precioHoy) * 100 : 0;
-      const rumbo = direccion === "sube" ? "suba" : "baje";
-      const donde = esChatPrivado(message) ? "acá, por privado" : "en este grupo";
-
-      return message.reply(
-        `🔔 *Alerta creada.*\n\n` +
-        `${emoji} Te aviso cuando la *${nombre}* ${rumbo} a *$ ${alertas.pesos(objetivo)}*.` +
-        `\n\nHoy está en $ ${alertas.pesos(precioHoy)} _(pizarra del ${fechaPizarra})_: falta que ${rumbo} $ ${alertas.pesos(distancia)}, un ${pct.toFixed(1).replace(".", ",")}%.` +
-        `\n\nEl aviso llega ${donde}, una sola vez, y después la borro.` +
-        `\n\n_Información de referencia, no es una recomendación de venta._`
-      );
-    }
-
     const UNKNOWN_MSG = `❓ ¡Epa! Ese comando no lo tengo en mi memoria. Usá \`/mbot help\` para ver mi manual de instrucciones.`;
 
     // parts = ["/mbot", subcommand, arg?] → length 2 = sin arg extra, 3 = con arg.
     const strictNoArg = ["status", "help", "add", "remove", "list", "stop", "time"];
     const needsOneArg = ["lang", "use"];
-    // mercado y frases: sin argumento consultan, con on/off cambian el estado.
-    const optionalOneArg = ["clock", "freq", "mercado", "phrase", "frases"];
+    // frases: sin argumento consulta, con on/off cambia el estado.
+    const optionalOneArg = ["clock", "freq", "phrase", "frases"];
 
     if (strictNoArg.includes(subcommand) && parts.length !== 2) return message.reply(UNKNOWN_MSG);
     if (needsOneArg.includes(subcommand) && parts.length !== 3) return message.reply(UNKNOWN_MSG);
@@ -1590,10 +1110,10 @@ async function handleCommand(message, client) {
       // los admins y los paneles del grupo, que ahí no aplican.
       if (esChatPrivado(message)) return message.reply(HELP_PRIVADO);
 
-      // En un grupo solo-mercado, el menú corto: el resto de los comandos ahí
-      // no responden, ofrecerlos sería mentir.
+      // En un grupo con las frases apagadas, el menú corto: el resto de los
+      // comandos ahí no responden, ofrecerlos sería mentir.
       if (!esChatPrivado(message) && !db.isPhrasesEnabled(groupId)) {
-        return message.reply(HELP_SOLO_MERCADO);
+        return message.reply(HELP_FRASES_OFF);
       }
 
       return message.reply(HELP_TEXT);
@@ -1619,8 +1139,7 @@ async function handleCommand(message, client) {
       return message.reply(
         `📊 *¡Acá tenés el reporte de MotiBot!* 🚀\n\n` +
         `📍 Equipo: ${group.group_name}\n` +
-        `✨ Frases: ${db.isPhrasesEnabled(groupId) ? "prendidas" : "apagadas (modo solo mercado)"}\n` +
-        `🚜 Mercado de granos: ${db.isMarketEnabled(groupId) ? "prendido" : "apagado"}\n` +
+        `✨ Frases: ${db.isPhrasesEnabled(groupId) ? "prendidas" : "apagadas"}\n` +
         `🌍 Idioma: ${settings?.language === "en" ? "Inglés 🇬🇧" : "Español 🇦🇷"}\n` +
         `📚 Librería Custom: ${customStatus}\n` +
         `🕗 Reloj: Funcionando perfecto`
@@ -1703,8 +1222,8 @@ async function handleCommand(message, client) {
       db.setPhrasesEnabled(groupId, encender);
 
       // En un privado no hay cumpleaños ni ideas —son cosas de grupo—, así que
-      // prometerlas ahí sería mentir. Tampoco existe el "modo solo mercado":
-      // es simplemente que la persona no quiere la frase diaria.
+      // prometerlas ahí sería mentir: es simplemente que la persona no quiere la
+      // frase diaria.
       const enPrivado = esChatPrivado(message);
       const settings = db.getGroupSettings(groupId);
 
@@ -1716,8 +1235,6 @@ async function handleCommand(message, client) {
         );
       }
 
-      const conMercado = db.isMarketEnabled(groupId);
-
       if (enPrivado) {
         return message.reply(
           `🔕 Listo, no te mando más la frase del día.\n\n` +
@@ -1726,13 +1243,9 @@ async function handleCommand(message, client) {
         );
       }
 
-      // En un grupo, si tampoco hay mercado se queda sin nada: hay que decirlo.
       return message.reply(
-        `🚜 *Modo solo mercado activado.*\n\n` +
-        `Dejo de mandar la frase diaria, los cumpleaños y las ideas, y no respondo esos comandos.\n\n` +
-        (conMercado
-          ? `Sigo con la pizarra de granos de todos los días.`
-          : `⚠️ Ojo: acá tampoco está prendido el mercado, así que no voy a hacer nada. Prendelo con \`/mbot market on\`.`) +
+        `🔕 *Frases apagadas.*\n\n` +
+        `Dejo de mandar la frase diaria, los cumpleaños y las ideas, y no respondo esos comandos.` +
         `\n\n_Para volver atrás:_ \`/mbot phrase on\``
       );
     }
@@ -1812,62 +1325,6 @@ async function handleCommand(message, client) {
         console.error("❌ Error en phrase:", error);
         return message.reply("⚠️ Hubo un error al buscar la frase.");
       }
-    }
-
-    // --- frases on|off ---
-    // El admin del grupo decide si quiere el MotiBot completo o solo la
-    // pizarra. Sin argumento, dice cómo está.
-    // --- mercado de granos ---
-    // Sin argumento devuelve la cotización; con on/off un admin del grupo
-    // prende o apaga la pizarra diaria. No hace falta que el super admin
-    // autorice nada antes: quien la prende, la habilita.
-    if (subcommand === "mercado") {
-      // El privado se registra solo al prender la pizarra; para verla una vez
-      // (sin argumento) no hace falta registrar nada.
-      if (esChatPrivado(message) && arg === "on") {
-        await asegurarChatPrivado(message, client, groupId);
-      }
-
-      const group = db.getGroup(groupId);
-      if (!group || !group.active) {
-        // En un privado sin registrar igual mostramos la cotización si la
-        // piden: es información pública y no compromete a nada.
-        if (!esChatPrivado(message)) return message.reply(NO_REGISTRADO);
-        if (arg) {
-          return message.reply("🚜 Todavía no te mando la pizarra por acá.\n\n_Para recibirla todos los días:_ `/mbot market on`");
-        }
-        return responderCotizacion(message);
-      }
-
-      if (arg === "on" || arg === "off") {
-        if (!(await puedeConfigurar(message, client))) {
-          return message.reply("🔒 ¡Alto ahí! Solo los administradores del equipo pueden cambiar esto.");
-        }
-
-        const encender = arg === "on";
-        if (encender === db.isMarketEnabled(groupId)) {
-          return message.reply(encender ? "ℹ️ La pizarra ya estaba prendida." : "ℹ️ La pizarra ya estaba apagada.");
-        }
-
-        db.setMarketEnabled(groupId, encender);
-        const settings = db.getGroupSettings(groupId);
-
-        return message.reply(
-          encender
-            ? `🚜 *Pizarra de granos activada.*\n\nTodos los días les paso la cotización, apenas se publica el tablero (no antes de las ${settings?.market_time || "09:00"} hs).\n\n_Verla ahora:_ \`/mbot market\`
-_Además puedo avisarles cuando un grano toque un precio, y ayudarlos con la cuenta de vender o guardar:_ \`/mbot grains\``
-            : `🔕 Listo, no mando más la cotización diaria.\n\n_Para volver a prenderla:_ \`/mbot market on\``
-        );
-      }
-
-      if (arg) return message.reply("❌ Usá `/mbot market`, `/mbot market on` o `/mbot market off`.");
-
-      // Sin argumento: la cotización, si la pizarra está prendida en el grupo.
-      if (!db.isMarketEnabled(groupId)) {
-        return message.reply("🔕 La pizarra de granos está apagada en este equipo.\n\n_Un admin puede prenderla con_ `/mbot market on`.");
-      }
-
-      return responderCotizacion(message);
     }
 
     // ── 1. Valid endpoints ──

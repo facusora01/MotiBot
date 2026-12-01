@@ -29,12 +29,6 @@ db.exec(`
     send_time            TEXT DEFAULT '08:00',
     frequency            INTEGER DEFAULT 1,
     phrases_enabled      INTEGER DEFAULT 1,
-    market_enabled       INTEGER DEFAULT 0,
-    market_time          TEXT DEFAULT '09:00',
-    market_last_sent     TEXT,
-    carry_storage        REAL,
-    carry_storage_unit   TEXT DEFAULT 'usd',
-    carry_rate           REAL,
     FOREIGN KEY (group_id) REFERENCES groups(group_id)
   );
 
@@ -86,59 +80,6 @@ db.exec(`
     created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (group_id, voter_id),
     FOREIGN KEY (idea_id) REFERENCES ideas(id)
-  );
-
-  -- Alertas de precio, puestas por la gente: "avisame cuando la soja toque X".
-  -- El bot no opina, solo avisa que se tocó el número que puso el usuario.
-  -- chat_id es DONDE avisa (el grupo o el privado donde se creó), no quién la
-  -- puso: una alerta creada en un privado no tiene por qué verla un grupo.
-  -- direccion ('sube'|'baja') se deduce del precio del día en que se creó, y es
-  -- lo que define qué es "cruzar" el objetivo.
-  CREATE TABLE IF NOT EXISTS market_alerts (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    chat_id    TEXT NOT NULL,
-    user_id    TEXT,
-    user_name  TEXT,
-    producto   TEXT NOT NULL,
-    direccion  TEXT NOT NULL,
-    objetivo   REAL NOT NULL,
-    creada_en  DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
-
-  -- Historia de la pizarra: el feed solo devuelve el día, así que si no la
-  -- guardamos no hay con qué comparar nunca. Una fila por grano y por día.
-  CREATE TABLE IF NOT EXISTS market_history (
-    fecha      TEXT NOT NULL,
-    producto   TEXT NOT NULL,
-    importe    REAL NOT NULL,
-    guardado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (fecha, producto)
-  );
-
-  -- Serie histórica de Matba Rofex, en las dos monedas. Va en tabla aparte de
-  -- market_history a propósito: son fuentes distintas con números distintos
-  -- (el 1/9/26 la pizarra de ACAbase daba soja 550.000 y MATBA 560.000), y
-  -- mezclarlas en una sola columna produciría una serie que no es ninguna de
-  -- las dos. Se hace backfill una vez y después se agrega una fila por rueda.
-  CREATE TABLE IF NOT EXISTS matba_history (
-    fecha       TEXT NOT NULL,
-    producto    TEXT NOT NULL,
-    usd         REAL,
-    ars         REAL,
-    guardado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (fecha, producto)
-  );
-
-  -- Que granos ya recibio cada grupo, por dia. Barrilli carga la pizarra a mano
-  -- y a veces publica unos granos primero y el resto mas tarde: con esto sabemos
-  -- cual mandar cuando aparece, sin repetir los que ya salieron. Va en tabla y no
-  -- en memoria para que un reinicio no vuelva a mandar lo mismo.
-  CREATE TABLE IF NOT EXISTS market_sent_grains (
-    group_id   TEXT NOT NULL,
-    fecha      TEXT NOT NULL,
-    producto   TEXT NOT NULL,
-    enviado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (group_id, fecha, producto)
   );
 
   -- Mapa emoji → idea del último listado de cada grupo: resuelve a qué idea
@@ -243,35 +184,19 @@ try {
   db.exec(`ALTER TABLE group_settings ADD COLUMN frequency INTEGER DEFAULT 1`);
 } catch (e) {}
 
-// Modo "solo mercado": apagando phrases_enabled el grupo deja de recibir la
-// frase diaria y los saludos de cumple, y MotiBot ignora ahi todo lo que no sea
-// la pizarra. Default 1 para que los grupos que ya existen sigan igual.
+// Frases apagadas: con phrases_enabled = 0 el grupo deja de recibir la frase
+// diaria y los saludos de cumple, y MotiBot ignora ahí esos comandos. Default 1
+// para que los grupos que ya existen sigan igual.
 try {
   db.exec(`ALTER TABLE group_settings ADD COLUMN phrases_enabled INTEGER DEFAULT 1`);
   console.log("🔧 Migración: Columna 'phrases_enabled' lista.");
 } catch (e) {}
 
-// Mercado de granos: opt-in por grupo, lo habilita el super admin desde su
-// privado. market_last_sent (YYYY-MM-DD) evita repetir el envio en el dia.
-try {
-  db.exec(`ALTER TABLE group_settings ADD COLUMN market_enabled INTEGER DEFAULT 0`);
-  console.log("🔧 Migración: Columna 'market_enabled' lista.");
-} catch (e) {}
-
-try {
-  db.exec(`ALTER TABLE group_settings ADD COLUMN market_time TEXT DEFAULT '09:00'`);
-} catch (e) {}
-
-try {
-  db.exec(`ALTER TABLE group_settings ADD COLUMN market_last_sent TEXT`);
-} catch (e) {}
-
 // Agrega una columna si no está. Cada ALTER va solo: agrupar varios en un
 // mismo try es una trampa, porque en una base que ya tiene la primera columna
 // el ALTER falla por "duplicate column name", el catch se lo come y las
-// columnas siguientes NUNCA se crean. Pasó de verdad: carry_storage_unit no
-// existía en producción y cualquier /mbot carry reventaba con "no such
-// column". Con el chequeo previo, además, el catch solo tapa errores reales.
+// columnas siguientes NUNCA se crean. Con el chequeo previo, además, el catch
+// solo tapa errores reales.
 function agregarColumna(tabla, columna, definicion) {
   const existe = db.prepare(`PRAGMA table_info(${tabla})`).all().some((c) => c.name === columna);
   if (existe) return false;
@@ -286,13 +211,6 @@ function agregarColumna(tabla, columna, definicion) {
   }
 }
 
-// Supuestos del carry: almacenaje (en USD/t/mes o en % mensual del valor, según
-// carry_storage_unit) y costo del dinero anual en dólares. NULL = sin
-// configurar, y ahí el carry muestra solo lo que paga el mercado: una cuenta
-// con supuestos que el productor no eligió es peor que ninguna cuenta.
-agregarColumna("group_settings", "carry_storage", "REAL");
-agregarColumna("group_settings", "carry_rate", "REAL");
-agregarColumna("group_settings", "carry_storage_unit", "TEXT DEFAULT 'usd'");
 // Generación de imágenes con los LLMs de la comunidad: apagada hasta que un
 // admin la prenda con /mbot image on.
 agregarColumna("group_settings", "images_enabled", "INTEGER DEFAULT 0");
@@ -428,7 +346,6 @@ function deleteGroupCompleto(groupId) {
     db.prepare(`DELETE FROM ideas WHERE group_id = ?`).run(groupId);
     db.prepare(`DELETE FROM birthdays WHERE group_id = ?`).run(groupId);
     db.prepare(`DELETE FROM custom_phrases WHERE group_id = ?`).run(groupId);
-    db.prepare(`DELETE FROM market_sent_grains WHERE group_id = ?`).run(groupId);
     db.prepare(`DELETE FROM group_live WHERE group_id = ?`).run(groupId);
     db.prepare(`DELETE FROM llm_key_groups WHERE group_id = ?`).run(groupId);
     borrarDatosIaDeGrupo(groupId);
@@ -448,7 +365,7 @@ function registrarChatPrivado(chatId, nombre) {
   addGroup(chatId, nombre);
   if (nuevo) {
     db.prepare(`
-      UPDATE group_settings SET phrases_enabled = 0, market_enabled = 0 WHERE group_id = ?
+      UPDATE group_settings SET phrases_enabled = 0 WHERE group_id = ?
     `).run(chatId);
   }
   return nuevo;
@@ -763,146 +680,7 @@ function aplicarVotosDePoll(groupId, pollMsgId, votos) {
   return aplicar();
 }
 
-// --- SUPUESTOS DEL CARRY -----------------------------------------------------
-function getCarryCostos(groupId) {
-  const row = db.prepare(`
-    SELECT carry_storage, carry_storage_unit, carry_rate FROM group_settings WHERE group_id = ?
-  `).get(groupId);
-  if (!row || row.carry_storage === null || row.carry_rate === null) return null;
-  return {
-    almacenaje: row.carry_storage,
-    // 'pct' = porcentaje mensual del valor del grano, que es como lo cobran los
-    // acopios; 'usd' = dolares por tonelada por mes, fijo.
-    unidad: row.carry_storage_unit || "usd",
-    tasaAnual: row.carry_rate,
-  };
-}
-
-function setCarryCostos(groupId, almacenaje, unidad, tasaAnual) {
-  db.prepare(`INSERT OR IGNORE INTO group_settings (group_id) VALUES (?)`).run(groupId);
-  db.prepare(`
-    UPDATE group_settings
-    SET carry_storage = ?, carry_storage_unit = ?, carry_rate = ?
-    WHERE group_id = ?
-  `).run(almacenaje, unidad, tasaAnual, groupId);
-}
-
-// --- ALERTAS DE PRECIO -------------------------------------------------------
-const MAX_ALERTAS_POR_CHAT = 20;
-
-function addAlerta(chatId, userId, userName, producto, direccion, objetivo) {
-  const info = db.prepare(`
-    INSERT INTO market_alerts (chat_id, user_id, user_name, producto, direccion, objetivo)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(chatId, userId, userName, producto, direccion, objetivo);
-  return info.lastInsertRowid;
-}
-
-function getAlertasDeChat(chatId) {
-  return db.prepare(`SELECT * FROM market_alerts WHERE chat_id = ? ORDER BY id ASC`).all(chatId);
-}
-
-function getTodasLasAlertas() {
-  return db.prepare(`SELECT * FROM market_alerts ORDER BY chat_id, id`).all();
-}
-
-function countAlertasDeChat(chatId) {
-  return db.prepare(`SELECT COUNT(*) as count FROM market_alerts WHERE chat_id = ?`).get(chatId).count;
-}
-
-// Acotado al chat: una alerta solo la borra quien la ve.
-function deleteAlerta(chatId, id) {
-  const info = db.prepare(`DELETE FROM market_alerts WHERE chat_id = ? AND id = ?`).run(chatId, id);
-  return info.changes > 0;
-}
-
-// Cuando una alerta se cumple se borra: avisar todos los dias que la soja sigue
-// arriba del objetivo seria ruido, no informacion.
-function deleteAlertas(ids) {
-  const borrar = db.transaction((lista) => {
-    const stmt = db.prepare(`DELETE FROM market_alerts WHERE id = ?`);
-    for (const id of lista) stmt.run(id);
-  });
-  return borrar(ids);
-}
-
-// --- HISTORIA DE LA PIZARRA --------------------------------------------------
-// Idempotente: el tick puede pasar varias veces por la misma pizarra del dia.
-function guardarPizarra(fechaISO, granos) {
-  const guardar = db.transaction(() => {
-    const stmt = db.prepare(`
-      INSERT INTO market_history (fecha, producto, importe) VALUES (?, ?, ?)
-      ON CONFLICT(fecha, producto) DO UPDATE SET importe = excluded.importe
-    `);
-    for (const g of granos) {
-      // Barrilli no siempre cotiza Rosario (el girasol, por ejemplo): ese grano
-      // viene sin precio en pesos y no hay nada que historiar.
-      if (!Number.isFinite(g.importe)) continue;
-      stmt.run(fechaISO, g.codigo, g.importe);
-    }
-  });
-  return guardar();
-}
-
-// La pizarra guardada mas reciente ANTERIOR a esa fecha. Barrilli no publica la
-// variacion contra la rueda anterior (ACAbase si la traia), asi que la calculamos
-// contra lo ultimo que registramos.
-function getPizarraAnterior(fechaISO) {
-  const fila = db.prepare(`SELECT MAX(fecha) AS fecha FROM market_history WHERE fecha < ?`).get(fechaISO);
-  if (!fila?.fecha) return null;
-  const filas = db.prepare(`SELECT producto, importe FROM market_history WHERE fecha = ?`).all(fila.fecha);
-  const precios = {};
-  for (const f of filas) precios[f.producto] = Number(f.importe);
-  return { fecha: fila.fecha, precios };
-}
-
-// Guarda o actualiza filas de la serie de MATBA. COALESCE: si una rueda ya
-// estaba con las dos monedas y viene una actualización con solo una, no le
-// borramos la otra.
-function guardarMatba(producto, filas) {
-  const guardar = db.transaction(() => {
-    const stmt = db.prepare(`
-      INSERT INTO matba_history (fecha, producto, usd, ars) VALUES (?, ?, ?, ?)
-      ON CONFLICT(fecha, producto) DO UPDATE SET
-        usd = COALESCE(excluded.usd, matba_history.usd),
-        ars = COALESCE(excluded.ars, matba_history.ars)
-    `);
-    for (const f of filas) {
-      if (!f?.fecha) continue;
-      stmt.run(f.fecha, producto, f.usd ?? null, f.ars ?? null);
-    }
-  });
-  return guardar();
-}
-
-// La serie guardada, en el mismo formato que devuelve matba.getHistoria().
-function getMatbaHistoria(producto, desdeISO) {
-  return db.prepare(`
-    SELECT fecha, usd, ars FROM matba_history
-    WHERE producto = ? AND fecha >= ?
-    ORDER BY fecha ASC
-  `).all(producto, desdeISO);
-}
-
-function contarMatba(producto) {
-  if (producto) {
-    return db.prepare(`SELECT COUNT(*) as count FROM matba_history WHERE producto = ?`).get(producto).count;
-  }
-  return db.prepare(`SELECT COUNT(*) as count FROM matba_history`).get().count;
-}
-
-function resumenMatba() {
-  return db.prepare(`
-    SELECT producto, COUNT(*) as ruedas, MIN(fecha) as desde, MAX(fecha) as hasta
-    FROM matba_history GROUP BY producto ORDER BY producto
-  `).all();
-}
-
-function contarDiasDeHistoria() {
-  return db.prepare(`SELECT COUNT(DISTINCT fecha) as count FROM market_history`).get().count;
-}
-
-// --- MODO SOLO MERCADO -------------------------------------------------------
+// --- FRASES PRENDIDAS/APAGADAS ----------------------------------------------
 // Sin fila en group_settings el default es "prendido": un grupo que todavia no
 // se configuro tiene que comportarse como siempre.
 function isPhrasesEnabled(groupId) {
@@ -918,21 +696,6 @@ function setPhrasesEnabled(groupId, enabled) {
   return info.changes > 0;
 }
 
-// --- MERCADO DE GRANOS -------------------------------------------------------
-// La prende quien quiera: un admin del grupo con /mbot mercado on, o el super
-// admin desde su panel. No hay un permiso aparte que haya que dar antes.
-function setMarketEnabled(groupId, enabled) {
-  db.prepare(`INSERT OR IGNORE INTO group_settings (group_id) VALUES (?)`).run(groupId);
-  const info = db.prepare(`UPDATE group_settings SET market_enabled = ? WHERE group_id = ?`)
-    .run(enabled ? 1 : 0, groupId);
-  return info.changes > 0;
-}
-
-function setMarketTime(groupId, time) {
-  db.prepare(`INSERT OR IGNORE INTO group_settings (group_id) VALUES (?)`).run(groupId);
-  db.prepare(`UPDATE group_settings SET market_time = ? WHERE group_id = ?`).run(time, groupId);
-}
-
 function isImagesEnabled(groupId) {
   const row = db.prepare(`SELECT images_enabled FROM group_settings WHERE group_id = ?`).get(groupId);
   return !!row?.images_enabled;
@@ -941,48 +704,6 @@ function isImagesEnabled(groupId) {
 function setImagesEnabled(groupId, enabled) {
   db.prepare(`INSERT OR IGNORE INTO group_settings (group_id) VALUES (?)`).run(groupId);
   db.prepare(`UPDATE group_settings SET images_enabled = ? WHERE group_id = ?`).run(enabled ? 1 : 0, groupId);
-}
-
-function isMarketEnabled(groupId) {
-  const row = db.prepare(`SELECT market_enabled FROM group_settings WHERE group_id = ?`).get(groupId);
-  return !!row?.market_enabled;
-}
-
-// Solo grupos vivos: uno dado de baja con el mercado prendido no debe recibir nada.
-function getMarketGroups() {
-  return db.prepare(`
-    SELECT g.group_id, g.group_name, s.market_time, s.market_last_sent
-    FROM groups g
-    JOIN group_settings s ON s.group_id = g.group_id
-    WHERE g.active = 1 AND s.market_enabled = 1
-  `).all();
-}
-
-function markMarketSent(groupId, hoyISO) {
-  db.prepare(`UPDATE group_settings SET market_last_sent = ? WHERE group_id = ?`).run(hoyISO, groupId);
-}
-
-// Los granos que ya le mandamos a un grupo en la pizarra de esa fecha.
-function getGranosEnviados(groupId, fechaISO) {
-  return db.prepare(`
-    SELECT producto FROM market_sent_grains WHERE group_id = ? AND fecha = ?
-  `).all(groupId, fechaISO).map((f) => f.producto);
-}
-
-// Idempotente: el tick puede pasar mas de una vez por el mismo envio.
-function marcarGranosEnviados(groupId, fechaISO, codigos) {
-  const guardar = db.transaction(() => {
-    const stmt = db.prepare(`
-      INSERT OR IGNORE INTO market_sent_grains (group_id, fecha, producto) VALUES (?, ?, ?)
-    `);
-    for (const c of codigos) stmt.run(groupId, fechaISO, c);
-  });
-  return guardar();
-}
-
-// La tabla solo sirve para el dia en curso: sin esto crece para siempre.
-function limpiarGranosEnviados(antesDeISO) {
-  return db.prepare(`DELETE FROM market_sent_grains WHERE fecha < ?`).run(antesDeISO).changes;
 }
 
 // ─── LLMs DE LA COMUNIDAD ─────────────────────────────────────────────────────
@@ -1341,35 +1062,11 @@ module.exports = {
   purgarCharla,
   addGroup,
   registrarChatPrivado,
-  getCarryCostos,
-  setCarryCostos,
-  addAlerta,
-  getAlertasDeChat,
-  getTodasLasAlertas,
-  countAlertasDeChat,
-  deleteAlerta,
-  deleteAlertas,
-  MAX_ALERTAS_POR_CHAT,
-  guardarPizarra,
-  guardarMatba,
-  getPizarraAnterior,
-  getMatbaHistoria,
-  contarMatba,
-  resumenMatba,
-  contarDiasDeHistoria,
   isPhrasesEnabled,
   setPhrasesEnabled,
   getAllGroups,
   reactivateGroup,
   deleteGroupCompleto,
-  setMarketEnabled,
-  setMarketTime,
-  isMarketEnabled,
-  getMarketGroups,
-  markMarketSent,
-  getGranosEnviados,
-  marcarGranosEnviados,
-  limpiarGranosEnviados,
   removeGroup,
   getActiveGroups,
   getGroup,

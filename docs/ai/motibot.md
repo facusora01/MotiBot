@@ -1,6 +1,6 @@
 # MotiBot: qué hace y cómo se usa
 
-Bot de WhatsApp para grupos. Todo comando se puede escribir con `/mbot ...` o arrobando: `@MotiBot phrase`. Los nombres oficiales están en inglés (`market`, `price`, `alert`...); los viejos en español siguen andando. Para el menú completo: `/mbot help`.
+Bot de WhatsApp para grupos. Todo comando se puede escribir con `/mbot ...` o arrobando: `@MotiBot phrase`. Los nombres oficiales están en inglés (`phrases`, `models`...); los viejos en español siguen andando. Para el menú completo: `/mbot help`.
 
 ## Configuración del grupo (solo admins)
 - `/mbot add` / `/mbot remove`: suma o saca al bot del grupo.
@@ -9,7 +9,6 @@ Bot de WhatsApp para grupos. Todo comando se puede escribir con `/mbot ...` o ar
 - `/mbot freq <1-6>`: cuántas veces por día pasa.
 - `/mbot use custom|default`: frases del equipo o las clásicas.
 - `/mbot phrase on|off`: prende o apaga frases, cumples e ideas.
-- `/mbot market on|off`: prende o apaga la pizarra de granos diaria.
 
 ## Frases (cualquiera)
 - `/new "Frase" - Autor`: suma una frase a la colección del grupo.
@@ -26,17 +25,8 @@ Bot de WhatsApp para grupos. Todo comando se puede escribir con `/mbot ...` o ar
 - `/ideas`: listado; se vota reaccionando con el emoji de cada idea.
 - `/ideas list` (admins): panel web con las ideas y sus votos.
 
-## Mercado de granos (cualquiera; también por privado)
-- `/mbot market`: cotización del día (trigo, soja, maíz, sorgo, girasol).
-- `/mbot alert soja 600000`: avisa cuando la pizarra toque ese precio. `/mbot alerts` las lista; `/mbot alert delete <n>` borra una.
-- `/mbot price soja`: dónde cae el precio de hoy contra su historia.
-- `/mbot carry soja`: vender hoy o guardar, con números. `/mbot carry costs` explica cómo cargar los costos propios.
-- `/mbot grains`: explicación de todo lo de granos.
-
-Cada tema de granos tiene su propio doc más detallado: `pizarra`, `precio`, `carry` y `alertas`.
-
 ## Por privado
-Cualquiera puede escribirle al bot por privado: `/mbot help`, `/mbot market` (y `on|off` para recibirla todos los días), alertas, `price`, `carry`, `grains`, `/mbot phrase` (una cada 12 h; `on|off` para la frase diaria), `/mbot llm ...` y `/mbot modelos`. El resto se ignora.
+Cualquiera puede escribirle al bot por privado: `/mbot help`, `/mbot phrase` (una cada 12 h; `on|off` para la frase diaria), `/mbot llm ...` y `/mbot modelos`. El resto se ignora.
 
 ## LLM en vivo
 - `/mbot live` (admins, en el grupo): prende el modo live con el LLM de quien lo pide o de otro miembro conectado.
@@ -66,8 +56,7 @@ Las dibuja el LLM (Ollama) de alguien del grupo con imágenes prendidas. Con una
 - El live de un grupo corre en el Ollama de la PC de un miembro; solo si no hay ninguno conectado usa la key de Claude que un miembro compartió.
 - Con key de Claude: lo que se te pregunta en ese grupo (y lo que recordás) va a Anthropic con la key del dueño, que paga el uso. La key se guarda cifrada y nunca se muestra ni se le pasa al modelo.
 - Con key de Claude leés fotos, PDF y texto que te manden (en grupo o por privado) y los tenés de contexto en las preguntas que siguen.
-- Con key de Claude también tenés herramientas: datos de granos, recordatorios y memoria por grupo o por persona (ver el doc `memoria`).
+- Con key de Claude también tenés herramientas: recordatorios y memoria por grupo o por persona (ver el doc `memoria`).
 
 ## Qué no hacer
 - No inventes comandos, opciones ni límites que no estén en este doc. Si no sabés, decí que no lo sabés y sugerí `/mbot help`.
-- No digas que hacés recomendaciones de venta: lo de granos es información de referencia.

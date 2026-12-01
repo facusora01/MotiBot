@@ -4,6 +4,9 @@ Bot de WhatsApp que manda frases motivacionales a tus grupos. Cada grupo elige
 idioma, hora y frecuencia de envío, y puede armar su propia colección de
 frases (`/new`, `/add`) en vez de usar la librería por defecto.
 
+El mercado de granos (pizarra diaria, alertas de precio, comparación con la
+historia y carry) se separó en su propio proyecto, `motibot-granos`.
+
 ---
 
 ## Estructura
@@ -305,18 +308,15 @@ operador y los documentos internos de `docs/ai-admin/` (operación) con
 código (`ctx.admin`), nunca el modelo: a cualquier otra persona, o en un grupo,
 no se le ofrece nada de esto y, si el modelo lo pidiera, no se ejecuta. Esa
 carpeta está fuera de `docs/ai/`, así que `leer_doc` no la lista ni la lee. El
-modelo solo puede mandar la pizarra o un texto a un grupo (`admin_mercado_ahora`,
-`admin_decir`, `admin_grupos`), y lo hace corriendo el comando real
-(`/admin market now <n>`, `/admin say <n> <texto>`, `/admin groups`), que vuelve
+modelo solo puede listar los grupos o mandar un texto a uno (`admin_grupos`,
+`admin_decir`), y lo hace corriendo el comando real
+(`/admin groups`, `/admin say <n> <texto>`), que vuelve
 a chequear que sea el super admin por privado. Para cualquier otro cambio le
 dice al dueño qué comando correr.
 
-**Herramientas (`tools.js`):** con una key, Claude puede consultar la pizarra,
-comparar un precio con su historia, calcular el carry, ver y crear alertas, y
-leer los docs de `docs/ai/` para explicar cómo funciona el bot. Cada
-herramienta corre el mismo comando que escribiría la persona que preguntó, con
-sus permisos, y el resultado vuelve solo al modelo (no se manda al grupo). Para
-sumar un tema, alcanza con agregar un `.md` en `docs/ai/`. Los agentes de Ollama
+**Herramientas (`tools.js`):** con una key, Claude puede leer los docs de
+`docs/ai/` para explicar cómo funciona el bot, y manejar recordatorios y
+memoria (abajo). Para sumar un tema, alcanza con agregar un `.md` en `docs/ai/`. Los agentes de Ollama
 no tienen herramientas.
 
 **Recordatorios, memoria e historial:** con una key, Claude también puede crear
