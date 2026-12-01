@@ -1,5 +1,20 @@
 # Bitácora de MotiBot
 
+## 2026-12-01 — Borrado de los chats sin frases, y bot caído
+
+**Qué se hizo.** A pedido de Facu se borraron de la base de producción los 4
+chats que tenían las frases apagadas: 3 grupos y su chat privado. Se fueron
+21 frases, 1 cumple y 1 idea. Se usó `deleteGroupCompleto`, el mismo borrado
+de `/admin delete`, más las alertas de precio de esos chats. Antes se hizo un
+backup en `~/backups/motibot/motivacional-antes-de-borrar-grupos-*.db`.
+Quedaron 4 grupos, 1040 frases, 31 cumples y 4 ideas, sin filas huérfanas.
+
+**Qué se encontró.** El bot no funciona desde el 2026-11-25: perdió la sesión
+de WhatsApp y está esperando que se escanee el QR. Hay que re-vincularlo.
+
+**Por dónde seguir.** Re-vincular. Después hacer merge de `split-granos` y
+pushear.
+
 ## 2026-12-01 — Separación de granos
 
 **Qué se hizo.** MotiBot quedó solo con lo social. Lo de granos (pizarra

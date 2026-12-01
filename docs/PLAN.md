@@ -8,6 +8,8 @@
   de Claude con herramientas (recordatorios, memoria, docs) e imágenes.
 - Separación de granos a `motibot-granos` (2026-12-01), sin tocar los datos de
   producción. Backup automático de la base en cada deploy.
+- Borrados de la base los 4 chats con las frases apagadas (2026-12-01), con
+  backup previo en el server.
 
 ## En curso
 
@@ -15,10 +17,12 @@
 
 ## Pendiente
 
-- **Alta — el grupo que solo recibía la pizarra.** Tenía las frases apagadas y
-  solo recibía la pizarra de granos. Desde la separación no recibe nada
-  automático (`/admin phrase` lo lista). Decidir si prenderle las frases o
-  sacar el bot.
+- **Urgente — re-vincular WhatsApp.** La sesión se cayó el 2026-11-25 y el bot
+  quedó esperando el QR. Re-vincular, y después desplegar la rama de la
+  separación de granos.
+- **Media — irse de los grupos borrados.** El bot sigue adentro de los grupos
+  que se borraron de la base. Si alguien hace `/mbot add` ahí, se vuelve a
+  registrar de cero.
 - **Baja — limpiar las tablas de granos de la base de producción.** Solo si
   algún día molestan. Antes, sacar un backup y exportar `matba_history` y
   `market_history` para `motibot-granos`.
