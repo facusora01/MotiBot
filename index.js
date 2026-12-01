@@ -22,9 +22,6 @@ const { handleCommand, handleReaction, esSuperAdmin } = require("./commands");
 const { alertarRevinculacion } = require("./notify");
 const { respaldarSesion, restaurarSesionSiHaceFalta, borrarSesionYBackup } = require("./session-backup");
 const { getTunnelUrl } = require("./tunnel-url");
-const { getMercado, formatearActualizacion, fechaPizarraISO } = require("./mercado");
-const alertas = require("./alertas");
-const historia = require("./historia");
 const live = require("./live");
 const llm = require("./llm");
 const { traducirComando } = require("./comandos-en");
@@ -191,234 +188,6 @@ async function enviarCumpleanios(client, group) {
       console.log(`🎂 [${hoy.iso}] Saludo enviado a ${nombre} en ${group.group_name}`);
     } catch (error) {
       console.error(`❌ Error saludando a ${cumple.name} en ${group.group_name}:`, error.message);
-    }
-  }
-}
-
-function aMinutos(hhmm) {
-  const [h, m] = String(hhmm || "09:00").split(":").map(Number);
-  return (Number.isFinite(h) ? h : 9) * 60 + (Number.isFinite(m) ? m : 0);
-}
-
-// Cuánto seguimos esperando la pizarra después de la hora del grupo. Sin este
-// tope, un día sin rueda dejaría el sondeo dando vueltas hasta la medianoche.
-const VENTANA_MERCADO = 6 * 60; // minutos
-
-// Día del último "todavía no es la de hoy": el aviso se emite una sola vez.
-let avisoPizarraVieja = null;
-
-// Mercado de granos: opt-in por grupo (lo habilita el super admin desde su
-// privado). market_time NO es la hora exacta del envío sino un "no antes de":
-// la pizarra se publica cerca de las 10:30 y algunos días más tarde, así que
-// sondeamos desde esa hora y mandamos en el primer tick que la encuentre.
-//
-// Dos condiciones para que salga, y las dos importan:
-//   · la fecha de la pizarra tiene que ser la de HOY — fin de semana y feriados
-//     no hay rueda y el feed sigue devolviendo la última, así que sin esto el
-//     domingo repetiríamos la del viernes;
-//   · market_last_sent tiene que no ser hoy — apenas sale, el grupo queda
-//     saldado hasta mañana aunque el cron siga corriendo cada minuto.
-//
-// El sondeo es barato: getMercado() cachea 10 minutos, así que entre la hora
-// del grupo y el envío se pega a la red 6 veces por hora como mucho, y una vez
-// enviado no se consulta más en todo el día.
-async function enviarMercado(client, ahoraHHMM) {
-  const grupos = db.getMarketGroups();
-  if (!grupos.length) return;
-
-  const hoy = fechaArgentina();
-  const ahora = aMinutos(ahoraHHMM);
-
-  const pendientes = grupos.filter((g) => {
-    if (g.market_last_sent === hoy.iso) return false; // ya lo recibió hoy
-    const desde = aMinutos(g.market_time);
-    return ahora >= desde && ahora < desde + VENTANA_MERCADO;
-  });
-  if (!pendientes.length) return;
-
-  let mercado;
-  try {
-    mercado = await getMercado();
-  } catch (error) {
-    console.error("❌ No pude leer la pizarra de granos:", error.message);
-    return;
-  }
-
-  if (fechaPizarraISO(mercado.fecha) !== hoy.iso) {
-    // Una línea por día: durante la espera esto se evalúa cada minuto y el log
-    // quedaría ilegible.
-    if (avisoPizarraVieja !== hoy.iso) {
-      avisoPizarraVieja = hoy.iso;
-      console.log(`🌾 Pizarra del ${mercado.fecha}: todavía no es la de hoy (${hoy.iso}). Sigo esperando.`);
-    }
-    return;
-  }
-
-  for (const grupo of pendientes) {
-    try {
-      await conTimeout(
-        client.sendMessage(grupo.group_id, mercado.texto),
-        REPLY_TIMEOUT,
-        `mercado a ${grupo.group_name}`
-      );
-      // Recién acá: si el envío falló, en el próximo tick se reintenta.
-      db.markMarketSent(grupo.group_id, hoy.iso);
-      db.marcarGranosEnviados(grupo.group_id, hoy.iso, mercado.granos.map((g) => g.codigo));
-      console.log(`🌾 [${hoy.iso}] Mercado enviado a ${grupo.group_name}`);
-    } catch (error) {
-      console.error(`❌ Error enviando el mercado a ${grupo.group_name}:`, error.message);
-    }
-  }
-}
-
-// Barrilli carga la pizarra a mano y no siempre de una vez: el 18/9/26 mandó
-// trigo, maíz y sorgo a las 10:30 y dejó soja y girasol en blanco. El grupo ya
-// recibió su placa, así que cuando el grano que faltaba aparece le mandamos solo
-// ese, en un mensaje corto, en vez de repetir la pizarra entera.
-//
-// Sondeamos hasta las 20:00: más tarde ya no van a cargar nada y no tiene
-// sentido seguir pegándole a la página.
-const HORA_CORTE_FALTANTES = "20:00";
-let sinFaltantes = null; // fecha ISO de la pizarra que ya vino completa
-
-async function enviarGranosFaltantes(client, ahoraHHMM) {
-  const hoy = fechaArgentina();
-  if (sinFaltantes === hoy.iso) return;
-  if (aMinutos(ahoraHHMM) > aMinutos(HORA_CORTE_FALTANTES)) return;
-
-  // Solo los grupos que ya recibieron la placa de hoy: a los que todavía la
-  // esperan los atiende enviarMercado, que manda todo junto.
-  const grupos = db.getMarketGroups().filter((g) => g.market_last_sent === hoy.iso);
-  if (!grupos.length) return;
-
-  let mercado;
-  try {
-    mercado = await getMercado();
-  } catch (error) {
-    return; // enviarMercado ya loguea el fallo de lectura
-  }
-
-  if (fechaPizarraISO(mercado.fecha) !== hoy.iso) return;
-
-  if (!mercado.faltantes?.length) {
-    // Nada pendiente: no volvemos a consultar en todo el día.
-    sinFaltantes = hoy.iso;
-    return;
-  }
-
-  for (const grupo of grupos) {
-    const yaEnviados = new Set(db.getGranosEnviados(grupo.group_id, hoy.iso));
-    // Si no hay registro (grupo que recibió la placa antes de esta versión), no
-    // sabemos qué vio: lo damos por completo y esperamos a mañana.
-    if (!yaEnviados.size) continue;
-
-    const nuevos = mercado.granos.filter((g) => !yaEnviados.has(g.codigo));
-    if (!nuevos.length) continue;
-
-    try {
-      await conTimeout(
-        client.sendMessage(grupo.group_id, formatearActualizacion({ fecha: mercado.fecha, granos: nuevos })),
-        REPLY_TIMEOUT,
-        `granos tardíos a ${grupo.group_name}`
-      );
-      db.marcarGranosEnviados(grupo.group_id, hoy.iso, nuevos.map((g) => g.codigo));
-      console.log(
-        `🌾 [${hoy.iso}] ${nuevos.map((g) => g.nombre).join(", ")} (cargados más tarde) a ${grupo.group_name}`
-      );
-    } catch (error) {
-      console.error(`❌ Error enviando los granos tardíos a ${grupo.group_name}:`, error.message);
-    }
-  }
-}
-
-// Guarda la pizarra del día y dispara las alertas que se hayan cumplido.
-//
-// Corre una sola vez por día por dos motivos: la pizarra publica UN valor por
-// grano y por día (es el precio de referencia de la Cámara, no un tick), y
-// avisar todos los días que la soja sigue arriba del objetivo sería ruido. Por
-// eso la alerta cumplida se borra después de avisar.
-//
-// MotiBot no opina sobre el número: el umbral lo puso la persona.
-// Qué granos de la pizarra de hoy ya guardamos y evaluamos. Es por grano y no
-// por día porque la pizarra puede completarse en varias tandas: si lo dejáramos
-// en "ya procesé hoy", la soja que Barrilli carga a las 13 no entraría nunca al
-// historial ni dispararía su alerta.
-let procesados = { fecha: null, codigos: new Set() };
-
-async function procesarPizarraDelDia(client, ahoraHHMM) {
-  const hoy = fechaArgentina();
-  if (procesados.fecha !== hoy.iso) procesados = { fecha: hoy.iso, codigos: new Set() };
-
-  // Ventana de sondeo: la rueda se publica cerca de las 10:30. Fuera de esa
-  // franja no tiene sentido pegarle al feed.
-  const ahora = aMinutos(ahoraHHMM);
-  if (ahora < aMinutos("08:00") || ahora > aMinutos("20:00")) return;
-
-  // Si no hay a quién avisarle ni nada que guardar, no molestamos al feed.
-  const pendientes = db.getTodasLasAlertas();
-  if (!pendientes.length && !db.getMarketGroups().length) return;
-
-  let mercado;
-  try {
-    mercado = await getMercado();
-  } catch (error) {
-    return; // enviarMercado ya loguea el fallo de lectura
-  }
-
-  if (fechaPizarraISO(mercado.fecha) !== hoy.iso) return;
-
-  // Solo lo que todavía no procesamos hoy: el resto ya está guardado y sus
-  // alertas ya se evaluaron.
-  const nuevos = mercado.granos.filter(
-    (g) => Number.isFinite(g.importe) && !procesados.codigos.has(g.codigo)
-  );
-  if (!nuevos.length) return;
-
-  const primeraVuelta = procesados.codigos.size === 0;
-  for (const g of nuevos) procesados.codigos.add(g.codigo);
-
-  // Historia: la página solo muestra el día, así que si no la guardamos ahora no
-  // hay con qué comparar nunca.
-  try {
-    db.guardarPizarra(hoy.iso, nuevos);
-  } catch (error) {
-    console.error("❌ No pude guardar la pizarra del día:", error.message);
-  }
-
-  // Y la serie de Matba Rofex, que es la que usan las comparaciones y el carry.
-  // Va acá y no en su propio horario porque es el momento en que sabemos que la
-  // rueda del día ya cerró.
-  if (primeraVuelta) {
-    // El registro de qué grano recibió cada grupo solo sirve para el día en
-    // curso; una vez por día alcanza para que la tabla no crezca sola.
-    try {
-      db.limpiarGranosEnviados(hoy.iso);
-    } catch (error) {
-      console.error("❌ No pude limpiar el registro de granos enviados:", error.message);
-    }
-
-    try {
-      await historia.actualizar(hoy.iso);
-    } catch (error) {
-      console.error("❌ No pude actualizar la serie de Matba Rofex:", error.message);
-    }
-  }
-
-  const porChat = alertas.evaluar(nuevos);
-  if (!porChat.size) return;
-
-  for (const [chatId, cumplidas] of porChat) {
-    try {
-      await conTimeout(
-        client.sendMessage(chatId, alertas.mensajeDisparo(cumplidas, mercado.fecha)),
-        REPLY_TIMEOUT,
-        `alerta a ${chatId}`
-      );
-      // Recién después de avisar: si el envío falla, mañana se reintenta.
-      db.deleteAlertas(cumplidas.map((c) => c.alerta.id));
-      console.log(`🔔 [${hoy.iso}] ${cumplidas.length} alerta(s) avisadas en ${chatId}`);
-    } catch (error) {
-      console.error(`❌ Error avisando alertas en ${chatId}:`, error.message);
     }
   }
 }
@@ -655,12 +424,6 @@ client.on("ready", async () => {
   // Con la sesión viva ya sabemos con qué ids nos arrobaría la gente.
   await registrarIdsDelBot();
 
-  // Carga inicial de la serie de precios, si nunca se hizo. En segundo plano:
-  // son varias decenas de páginas de red y no tiene por qué demorar el arranque.
-  historia
-    .backfillSiHaceFalta(fechaArgentina().iso)
-    .catch((e) => console.error("❌ Falló la carga inicial de historia:", e.message));
-
   // Pre-cargamos el pool para que /mbot phrase responda al instante; idempotente.
   iniciarPool();
 
@@ -689,8 +452,7 @@ client.on("ready", async () => {
 
     const activeGroups = db.getActiveGroups();
     for (const group of activeGroups) {
-      // Modo solo mercado: ni frase diaria ni saludos de cumple. La pizarra va
-      // por su propio camino (enviarMercado), más abajo.
+      // Frases apagadas: ni frase diaria ni saludos de cumple.
       if (!db.isPhrasesEnabled(group.group_id)) continue;
 
       // settings puede ser undefined si el grupo no tiene fila en group_settings.
@@ -720,10 +482,6 @@ client.on("ready", async () => {
         }
       }
     }
-
-    await enviarMercado(client, now);
-    await enviarGranosFaltantes(client, now);
-    await procesarPizarraDelDia(client, now);
 
     // Recordatorios de /mbot live. Try propio: un envío roto no corta el tick.
     try {
@@ -920,7 +678,7 @@ async function processMessage(message) {
   const porArroba = comandoDeArroba(message);
   if (porArroba) message.body = porArroba;
 
-  // Los comandos oficiales son en inglés (/mbot market): por dentro se
+  // Los comandos oficiales son en inglés (/mbot phrases): por dentro se
   // traducen a los nombres históricos, que también siguen andando.
   if (message.body) message.body = traducirComando(message.body);
 
@@ -957,7 +715,7 @@ async function processMessage(message) {
     // handleCommand vuelve a filtrar con la lista fina; acá solo evitamos
     // resolver el contacto (que puede pegarle a la página) para los mensajes
     // que seguro no son para nosotros.
-    const PRIVADOS_OK = ["/mbot phrase", "/mbot stop", "/mbot help", "/mbot mercado", "/mbot phrase", "/mbot frases", "/mbot alerta", "/mbot alertas", "/mbot precio", "/mbot carry", "/mbot granos", "/mbot llm", "/mbot modelos"];
+    const PRIVADOS_OK = ["/mbot phrase", "/mbot stop", "/mbot help", "/mbot frases", "/mbot llm", "/mbot modelos"];
     const okEnPrivado = PRIVADOS_OK.some((c) => lowerBody === c || lowerBody.startsWith(c + " "));
     if (!esGrupo && !okEnPrivado && !(await esSuperAdmin(message))) return;
 

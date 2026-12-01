@@ -320,24 +320,26 @@ async function testsLlm() {
   console.log("\n--- Test 13d: Comandos en inglés ---");
   const { traducirComando } = require("./comandos-en");
   const traducciones = [
-    ["/mbot market on", "/mbot mercado on"], ["/mbot alerts", "/mbot alertas"], ["/mbot alert delete 2", "/mbot alerta delete 2"],
-    ["/mbot price soja", "/mbot precio soja"], ["/mbot grains", "/mbot granos"], ["/mbot carry costs 0,35% 8", "/mbot carry costos 0,35% 8"],
-    ["/admin groups", "/admin groups"], ["/admin market preview", "/admin mercado ver"], ["/admin disable 3", "/admin baja 3"],
-    ["/admin delete disabled confirm", "/admin delete bajas confirmar"], ["/admin history load", "/admin historia cargar"],
-    ["/admin say 2 market\nhola", "/admin say 2 market\nhola"], ["/mbot mercado", "/mbot mercado"],
+    ["/mbot phrases on", "/mbot frases on"], ["/mbot models", "/mbot modelos"], ["/mbot imagen gato", "/mbot image gato"],
+    ["/admin groups", "/admin groups"], ["/admin disable 3", "/admin baja 3"], ["/admin enable 3", "/admin alta 3"],
+    ["/admin delete disabled confirm", "/admin delete bajas confirmar"],
+    ["/admin say 2 phrases\nhola", "/admin say 2 phrases\nhola"], ["/mbot frases", "/mbot frases"],
+    // Los comandos de granos se fueron a motibot-granos: ya no se traducen.
+    ["/mbot market", "/mbot market"],
   ];
   const fallan = traducciones.filter(([e, s]) => traducirComando(e) !== s);
   chequear(!fallan.length, `traduce ${traducciones.length} comandos en inglés${fallan.length ? ` (fallan: ${fallan.map((f) => f[0]).join(", ")})` : ""}`);
 
   // Lo que se le muestra a la gente (entre comillas invertidas) ya no ofrece
   // los nombres viejos en español.
-  const RE_VIEJO = /\\?`\/(mbot (mercado|granos|grano|precio|alertas?|frases)|admin (grupos|mercado|borrar|salir|baja|alta|decir|nombre|historia))\b/;
-  for (const archivo of ["commands.js", "panel.js", "alertas.js", "carry.js", "historia.js", "mercado.js", "live.js"]) {
+  const RE_VIEJO = /\\?`\/(mbot frases|admin (grupos|borrar|salir|baja|alta|decir|nombre))\b/;
+  for (const archivo of ["commands.js", "panel.js", "live.js"]) {
     const codigo = fs.readFileSync(path.join(__dirname, archivo), "utf8");
     const m = codigo.match(RE_VIEJO);
     chequear(!m, `${archivo} muestra los comandos en inglés${m ? ` (quedó: ${m[0]})` : ""}`);
   }
-  await simulate(traducirComando("/mbot market"), false, false, null);
+  // Un comando de granos ahora es desconocido, no un pedido al LLM.
+  await simulate(traducirComando("/mbot market"), true, false, "no lo tengo en mi memoria");
 
   console.log("\n--- Test 14: Comandos /mbot live y /mbot llm ---");
   await simulate("/mbot live", false, false, "Solo los admins");
@@ -410,25 +412,14 @@ async function testsLlm() {
 
   console.log("\n--- Test 16: Herramientas de Claude ---");
   const tools = require("./tools");
-  chequear(tools.comandoPara("crear_alerta", { grano: "soja", precio_pesos: 600000 }) === "/mbot alerta soja 600000",
-    "crear_alerta arma el comando de siempre");
-  chequear(!tools.comandoPara("crear_alerta", { grano: "soja /mbot remove", precio_pesos: 600000 }) &&
-    !tools.comandoPara("crear_alerta", { grano: "soja", precio_pesos: "600000 /mbot stop" }) &&
-    !tools.comandoPara("calcular_carry", { grano: "girasol" }) &&
-    !tools.comandoPara("remove", {}),
-    "el modelo no puede colar un comando que no está en la lista");
+  const nombresTools = tools.DEFINICIONES.map((d) => d.name);
+  chequear(!nombresTools.some((n) => /pizarra|precio|carry|alerta/.test(n)),
+    "no quedan herramientas de granos");
+  const inventada = await tools.paraMensaje({}, null, { privado: true }).ejecutar("consultar_pizarra", {});
+  chequear(inventada.error, "una herramienta que no existe devuelve error");
   const doc = await tools.paraMensaje({}, null).ejecutar("leer_doc", { tema: "../../.env" });
   chequear(doc.error, "leer_doc no sale de docs/ai");
-  // mostrar: true manda el mensaje real del comando al chat; sin él, solo lo lee el modelo.
-  const enviados = [];
-  const msgMostrar = { from: "5491100000000@c.us", id: { id: "mostrar1" }, reply: async (t) => { enviados.push(t); } };
-  const tMostrar = tools.paraMensaje(msgMostrar, { getContactLidAndPhone: async () => [] }, { privado: true });
-  const leido = await tMostrar.ejecutar("ver_alertas", {});
-  chequear(!leido.error && enviados.length === 0 && !tMostrar.mostrado(), "sin mostrar, el comando no le llega a la persona");
-  const mostrado = await tMostrar.ejecutar("ver_alertas", { mostrar: true });
-  chequear(!mostrado.error && enviados.length === 1 && enviados[0] === leido.texto && tMostrar.mostrado() && mostrado.texto.includes("LISTO"),
-    "con mostrar: true le llega el mensaje real del comando, tal cual");
-  chequear(tools.TEMAS.length >= 5, `hay docs para el modelo (${tools.TEMAS.join(", ")})`);
+  chequear(tools.TEMAS.length >= 2, `hay docs para el modelo (${tools.TEMAS.join(", ")})`);
 
   // El loop de herramientas con la API simulada: no sale nada a la red.
   const K = require("@anthropic-ai/sdk").default || require("@anthropic-ai/sdk");
@@ -758,11 +749,11 @@ async function testsLlm() {
 
   // Acciones de gestión: corren el comando real de /admin, con huecos validados.
   const ca = tools26.comandoAdmin;
-  chequear(ca("admin_grupos") === "/admin groups" && ca("admin_mercado_ahora", { grupo: 3 }) === "/admin market now 3" &&
+  chequear(ca("admin_grupos") === "/admin groups" &&
     ca("admin_decir", { grupo: 2, texto: "Hola a todos" }) === "/admin say 2 Hola a todos",
     "las acciones de gestión arman el comando de /admin que escribiría el dueño");
-  chequear(ca("admin_mercado_ahora", { grupo: 0 }) === null && ca("admin_mercado_ahora", { grupo: 1000 }) === null &&
-    ca("admin_mercado_ahora", { grupo: "1; /admin leave 1" }) === null && ca("admin_decir", { grupo: 1, texto: "/mbot stop" }) === null &&
+  chequear(ca("admin_decir", { grupo: 0, texto: "hola" }) === null && ca("admin_decir", { grupo: 1000, texto: "hola" }) === null &&
+    ca("admin_decir", { grupo: "1; /admin leave 1", texto: "hola" }) === null && ca("admin_decir", { grupo: 1, texto: "/mbot stop" }) === null &&
     ca("admin_decir", { grupo: 1, texto: "@MotiBot stop" }) === null && ca("admin_decir", { grupo: 1, texto: "x".repeat(501) }) === null &&
     ca("admin_decir", { grupo: 1, texto: "mirá sk-ant-api03-ABCDEFGHIJKLMNOP" }) === null && ca("admin_leave", { grupo: 1 }) === null,
     "el modelo no puede colar otro comando, un texto que sea comando ni una key");

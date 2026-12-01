@@ -39,7 +39,20 @@ jobs:
           script: |
             set -e
             cd ~/motivational-bot
-            
+
+            # 0. BACKUP DE LA BASE (frases, cumples, ideas de los grupos)
+            # Con la API de backup de SQLite: copia consistente aunque el bot
+            # esté escribiendo. Fuera del repo, solo legible por el dueño, y se
+            # guardan los 10 últimos. Sin base (server nuevo) no hay qué copiar;
+            # si la copia falla con base presente, set -e corta el deploy.
+            if [ -f motivacional.db ]; then
+              (umask 077; mkdir -p ~/backups/motibot)
+              chmod 700 ~/backups/motibot
+              (umask 077; node -e "require('better-sqlite3')('motivacional.db',{readonly:true}).backup(process.argv[1]).then(()=>console.log('✅ Backup de la base listo.'))" \
+                ~/backups/motibot/motivacional-$(date +%Y%m%d-%H%M%S).db)
+              ls -1t ~/backups/motibot/motivacional-*.db | tail -n +11 | xargs -r rm --
+            fi
+
             # 1. ACTUALIZACIÓN DE CÓDIGO
             git fetch origin
             # IMPORTANTE: Asegurate que '.wwebjs_auth' esté en tu .gitignore 

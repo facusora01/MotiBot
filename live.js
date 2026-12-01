@@ -48,8 +48,7 @@ setInterval(() => {
 // live esté prendido: "@MotiBot phrase" pide una frase, no le pregunta al LLM.
 const PALABRAS_COMANDO = new Set([
   "help", "status", "time", "add", "remove", "lang", "use", "clock", "freq",
-  "list", "sync", "stop", "phrase", "frases", "mercado", "granos", "grano",
-  "precio", "carry", "alerta", "alertas", "live", "llm", "modelos",
+  "list", "sync", "stop", "phrase", "frases", "live", "llm", "modelos",
   "new", "birthday", "idea", "ideas", "admin", "image", "imagen",
   // Los mismos en inglés (ver comandos-en.js).
   ...require("./comandos-en").PALABRAS_EN,
@@ -76,17 +75,10 @@ const SISTEMA = [
 const tools = require("./tools");
 const archivos = require("./archivos");
 const SISTEMA_TOOLS = [
-  "Contestá sobre cualquier tema que te pregunten (programación, ciencia, estudio, la vida, lo que sea): no sos solo un bot de granos.",
-  "Para los datos del bot (granos, alertas, recordatorios, memoria) y para explicar cómo funciona, usá sus herramientas.",
-  "Antes de dar un precio de granos, consultalo con una herramienta: nunca lo inventes ni lo recuerdes de memoria.",
-  "Sobre granos das información de referencia, nunca una recomendación: no digas si conviene vender, guardar o comprar, ni pronostiques precios; mostrá los números y ayudá a entenderlos.",
-  // Haiku se negaba ("no puedo decirte si conviene") y ofrecía un menú en vez
-  // de buscar los datos. El resto va en las descripciones de tools.js: el
-  // sistema entero tiene que entrar en contenidoPorMensaje (2000).
-  "Si preguntan qué conviene con un grano, no ofrezcas opciones: consultá sus herramientas y mostrá los números.",
-  // Ante "a ver ahora" Haiku consultaba la pizarra por la charla anterior.
+  "Contestá sobre cualquier tema que te pregunten (programación, ciencia, estudio, la vida, lo que sea).",
+  "Para los datos del bot (recordatorios, memoria) y para explicar cómo funciona, usá sus herramientas.",
+  // Ante "a ver ahora" Haiku usaba herramientas por la charla anterior.
   "Usá herramientas solo si el último mensaje lo pide; ante algo vago (\"a ver\", \"hola\") no las uses.",
-  "Creá una alerta solo si la persona te dio el grano y el precio.",
   "Si te preguntan algo de MotiBot (comandos, límites, cómo se usa), leé primero el doc con leer_doc: no digas que no tenés el dato ni mandes a /mbot help sin haberlo leído.",
 ].join(" ");
 
@@ -95,7 +87,7 @@ const SISTEMA_TOOLS = [
 const SISTEMA_ADMIN = [
   "Hablás con el dueño y operador de MotiBot, por privado.",
   "Tenés herramientas admin_* (solo lectura) y leer_doc_admin: usalas para explicarle el estado y la operación, y ayudarlo a decidir.",
-  "Podés mandar la pizarra o un texto a un grupo (admin_mercado_ahora, admin_decir; el número sale de admin_grupos). Lo demás no lo podés cambiar: decile el comando exacto. Nunca muestres claves ni secretos.",
+  "Podés mandar un texto a un grupo (admin_decir; el número sale de admin_grupos). Lo demás no lo podés cambiar: decile el comando exacto. Nunca muestres claves ni secretos.",
 ].join(" ");
 
 const RE_FIRMA = /\n\n_— [^\n]+ · LLM de [^\n]+_$/;
@@ -389,8 +381,6 @@ async function responder(message, client, { pregunta, citado, archivo = false })
       herramientas = { ...tools.paraMensaje(message, client, ctx), web: privado };
     }
     const texto = await llm.preguntar(llmId, mensajes, herramientas, adjuntos);
-    // El comando ya mandó su mensaje real y el modelo no agrega nada.
-    if (herramientas?.mostrado() && /^\W*listo\W*$/i.test(String(texto).trim())) return null;
     const final = P.formatearRespuesta(texto, info.model, info.owner_name);
     if (conMemoria) recordar(groupId, llmId, turno, textoDeRespuesta(final));
     return final;

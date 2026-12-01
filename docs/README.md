@@ -1,0 +1,32 @@
+# MotiBot — contexto del proyecto
+
+Bot de WhatsApp (whatsapp-web.js + SQLite) para grupos de amigos y equipos:
+frase motivacional diaria, colección de frases propia del grupo (`/new`,
+`/add`), cumpleaños, ideas con votación, y charla con LLMs (el Ollama de un
+miembro o su key de Claude, con recordatorios y memoria). Corre en `sora-srv`
+bajo PM2 (`motibot`, puerto 3001) y se despliega solo al pushear a `main`.
+
+El README de la raíz tiene el setup y la arquitectura. Acá van las decisiones
+que importan para retomarlo.
+
+## Decisiones de diseño
+
+- **Granos va aparte (2026-12-01).** Pizarra, alertas, precio, carry y la
+  historia de Matba Rofex se fueron al repo `motibot-granos`. MotiBot quedó
+  solo con lo social. Motivo: dos productos distintos con públicos distintos.
+  El de granos no está desplegado.
+- **La base nunca se migra de forma destructiva.** Las tablas y columnas de
+  granos (`market_*`, `matba_history`, `carry_*`, `market_*` en
+  `group_settings`) siguen en `motivacional.db` de producción, sin usarse. El
+  código ya no las crea en una base nueva, pero tampoco las borra: los grupos
+  tienen más de mil frases y no vale el riesgo. Sin foreign keys hacia
+  `groups`, así que no molestan al borrar un grupo.
+- **Backup antes de cada deploy.** `deploy.yml` copia la base con la API de
+  backup de SQLite a `~/backups/motibot/` (quedan las 10 últimas) antes del
+  `git reset`. Si falla, el deploy se corta.
+- **"Frases apagadas" (`phrases_enabled = 0`).** Antes se llamaba "modo solo
+  mercado". Hoy un grupo con las frases apagadas no recibe frase, cumples ni
+  ideas, y el bot ignora esos comandos ahí; siguen andando el menú, el alta y
+  la baja, el LLM y el botón de pánico.
+- **Repo público.** Secretos y teléfonos solo en `.env`. Los logs de Actions
+  son públicos: no se imprime la URL del túnel ni nada sensible.

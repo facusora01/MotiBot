@@ -1,4 +1,4 @@
-// Los comandos oficiales están en inglés (/mbot market, /admin groups...).
+// Los comandos oficiales están en inglés (/mbot phrases, /admin groups...).
 // Por dentro, la lógica sigue usando los nombres históricos en español, que
 // además siguen funcionando para quien ya los usaba. Este módulo traduce el
 // mensaje apenas llega: lo de inglés pasa a su equivalente interno y todo lo
@@ -6,12 +6,6 @@
 
 // /mbot <sub>
 const MBOT = {
-  market: "mercado",
-  grains: "granos",
-  grain: "granos",
-  price: "precio",
-  alert: "alerta",
-  alerts: "alertas",
   phrases: "frases",
   models: "modelos",
   // Al revés: /mbot image ya es el nombre interno; el español es el alias.
@@ -22,16 +16,6 @@ const MBOT = {
 const ADMIN = {
   enable: "alta",
   disable: "baja",
-  history: "historia",
-  market: "mercado",
-};
-
-// /admin market <acción>
-const ADMIN_MARKET = {
-  preview: "ver",
-  now: "ya",
-  time: "hora",
-  load: "cargar",
 };
 
 // Traduce la palabra que está en la posición i de las palabras (sin contar
@@ -56,13 +40,9 @@ function traducirComando(body) {
 
   if (cmd === "/mbot") {
     traducir(partes, 1, MBOT);
-    // /mbot carry costs
-    if (palabra(partes, 1) === "carry") traducir(partes, 2, { costs: "costos", cost: "costos" });
   } else if (cmd === "/admin") {
     traducir(partes, 1, ADMIN);
     const sub = palabra(partes, 1);
-    if (sub === "mercado") traducir(partes, 2, ADMIN_MARKET);
-    if (sub === "historia") traducir(partes, 2, { load: "cargar" });
     if (sub === "delete" || sub === "borrar") traducir(partes, 2, { disabled: "bajas" });
     // "confirm" al final de los comandos que piden confirmación.
     if (["delete", "borrar", "leave", "salir"].includes(sub)) {
@@ -76,7 +56,7 @@ function traducirComando(body) {
 }
 
 // Palabras de comando en inglés, para que el modo live no las confunda con
-// una pregunta ("/mbot market" es un comando, no algo para el LLM).
+// una pregunta ("/mbot phrases" es un comando, no algo para el LLM).
 const PALABRAS_EN = Object.keys(MBOT);
 
 module.exports = { traducirComando, PALABRAS_EN };
