@@ -247,6 +247,11 @@ async function comandoDecir(message, client, arg, texto) {
   if (!texto || !texto.trim()) {
     return message.reply("❌ Falta el mensaje.\n\n`/admin say <n> <texto>`");
   }
+  // Lo que manda el bot vuelve por message_create como mensaje propio: un
+  // texto que empieza con "/" se ejecutaría como comando del bot en ese grupo.
+  if (texto.trim().startsWith("/")) {
+    return message.reply("❌ El mensaje no puede empezar con `/`: el bot lo tomaría como un comando.");
+  }
 
   try {
     await client.sendMessage(grupo.group_id, texto.trim());

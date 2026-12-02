@@ -1378,9 +1378,9 @@ async function handleCommand(message, client) {
           return message.reply(`⏳ ¡Paciencia! Ya estoy preparando la librería custom. Arrancamos el ${formatDate(settings.custom_start_date)}.`);
         }
 
-        const senderId = message.author || message.from;
-        const senderNumber = senderId.split('@')[0].split(':')[0];
-        if (SUPER_ADMINS.includes(senderNumber)) {
+        // esSuperAdmin y no el id crudo: escrito desde un @lid, el id no es el
+        // teléfono y el super admin no se reconocía.
+        if (await esSuperAdmin(message)) {
           db.activateCustomNow(groupId);
           const count = db.countCustomPhrases(groupId);
           return message.reply(
@@ -1497,10 +1497,7 @@ async function handleCommand(message, client) {
     }
 
     if (subcommand === "sync") {
-      const senderId = message.author || message.from;
-      const number = senderId.split('@')[0].split(':')[0];
-
-      if (!SUPER_ADMINS.includes(number)) {
+      if (!(await esSuperAdmin(message))) {
         return message.reply("⛔ Solo los super administradores pueden ejecutar la sincronización global.");
       }
 

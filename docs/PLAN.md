@@ -42,6 +42,10 @@
   lids con los últimos 4 dígitos, chats privados sin el nombre de la persona,
   de cada comando solo las dos primeras palabras, sin el texto de las frases,
   sin el nombre del cumpleañero y sin el código de vinculación.
+- Identidad y permisos (2026-12-02): la activación inmediata de la librería
+  custom usa `esSuperAdmin` (antes, desde un @lid, no reconocía al super
+  admin). `/admin say` rechaza textos que empiezan con `/`. El caché de
+  `isAdmin` se borra cuando cambian los admins de un grupo.
 
 ## En curso
 
@@ -56,6 +60,9 @@
   pm2-logrotate` y fijar retención (por ejemplo, `pm2 set pm2-logrotate:retain
   14`). Hoy los logs crecen sin límite y guardan lo de antes de este cambio.
   Toca el server: lo confirma Facu.
+- **Baja — `/mbot sync` es código muerto.** No está en `allKnown`, así que
+  siempre contesta "comando desconocido". Decidir si se borra o se habilita
+  (solo super admin).
 - **Baja — alias en inglés de `/mbot llave nueva`** (`/mbot key new`) en
   `comandos-en.js`.
 - **Baja — CSP estricta en los paneles.** Hoy la CSP es solo

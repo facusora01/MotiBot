@@ -1,5 +1,32 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Identidad y permisos
+
+**Qué se hizo.**
+
+- `/mbot use custom` comparaba el id crudo del remitente contra
+  `SUPER_ADMINS`. Escrito desde un @lid, el id no es el teléfono y el super
+  admin no tenía la activación inmediata. Ahora usa `esSuperAdmin`. Lo mismo
+  en `/mbot sync`, que igual nunca se ejecuta (ver PLAN).
+- `/admin say` rechaza un texto que empieza con `/`. Lo que manda el bot
+  vuelve por `message_create` como mensaje propio y se ejecutaba como un
+  comando del bot en ese grupo.
+- El caché de `isAdmin` (2 min) se borra con el evento
+  `group_admin_changed`: un admin dado de baja ya no puede actuar durante ese
+  rato.
+
+**Decisiones.** Facu pidió avanzar solo con las recomendaciones. No se
+juntaron `identidadesDe` (`live.js`) y `resolverNumero` (`commands.js`) en un
+módulo: no tienen bugs y juntarlas solo movería el código de lugar. Todos los
+chequeos de super admin ahora pasan por `esSuperAdmin`/`isAdmin`/
+`resolverNumero`.
+
+**Qué se probó.** `npm test` con 2 casos nuevos: un `/admin say /mbot stop` no
+manda nada, y el super admin escrito desde un @lid activa la librería custom
+al instante (otro número no). Los dos fallan sin el arreglo y pasan con él.
+
+**Qué no se probó.** El evento `group_admin_changed` con WhatsApp real.
+
 ## 2026-12-02 — Logs sin datos personales
 
 **Qué se hizo.** Los logs de PM2 guardaban teléfonos, nombres de personas, el
