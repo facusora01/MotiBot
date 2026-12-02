@@ -711,7 +711,7 @@ async function atenderSticker(message) {
       if (r.audio) {
         try {
           extra = { stickerAudio: await conTimeout(subirAudio(r.audio), 60000, "subida del audio") };
-          console.log(`   ↳ audio subido: ${Object.entries(extra.stickerAudio).map(([k, v]) => `${k}:${v == null ? v : typeof v}`).join(",")}`);
+          console.log(`   ↳ audio subido: ${sticker.resumenAudio(extra.stickerAudio)}`);
         } catch (e) {
           console.error("❌ No pude subir el audio del sticker:", e.message);
         }
@@ -719,16 +719,7 @@ async function atenderSticker(message) {
       const mandar = (extra) => conTimeout(message.reply(new MessageMedia("image/webp", r.webp, "motibot.webp"), undefined, {
         sendMediaAsSticker: true, stickerName: sticker.NOMBRE, stickerAuthor: sticker.NOMBRE, extra,
       }), 60000, "sticker");
-      const enviado = await mandar(extra);
-      // Con audio, WhatsApp puede rechazar el mensaje sin tirar error. Si a
-      // los 15 s no lo confirmó el server (ack >= 1), va el sticker mudo.
-      if (extra) {
-        await new Promise((ok) => setTimeout(ok, 15000));
-        let ack = null;
-        try { ack = (await client.getMessageById(enviado?.id?._serialized))?.ack; } catch { /* no está */ }
-        console.log(`   ↳ sticker con audio: ack=${ack}`);
-        if (!(ack >= 1)) await mandar(undefined);
-      }
+      await mandar(extra);
     }
     if (r.texto) await conTimeout(message.reply(r.texto), REPLY_TIMEOUT, "respuesta de sticker");
   } catch (error) {

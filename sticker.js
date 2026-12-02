@@ -178,16 +178,7 @@ async function comandoSticker(message) {
     const resumen = {};
     for (const x of bloques) { const k = x.split(":")[0]; resumen[k] = (resumen[k] || 0) + 1; }
     console.log(`   ↳ bloques: ${JSON.stringify(resumen)} no-ANMF: ${bloques.filter((x) => !x.startsWith("ANMF")).join(" ")}`);
-    // Forma de stickerAudio: nombres y tipos, nunca valores (hay claves de
-    // desencriptado adentro).
-    const forma = (v, prof = 0) => {
-      if (v == null) return String(v);
-      if (typeof v !== "object") return `${typeof v}${typeof v === "string" ? `(${v.length})` : ""}`;
-      if (prof > 2) return "{…}";
-      const ks = Object.keys(v).slice(0, 40);
-      return `{${ks.map((k) => `${k}:${forma(v[k], prof + 1)}`).join(",")}}`;
-    };
-    console.log(`   ↳ stickerAudio: ${forma(d.stickerAudio)} emojis: ${forma(d.emojis)}`);
+    console.log(`   ↳ stickerAudio: ${resumenAudio(d.stickerAudio)}`);
     if (!DEMUXER[tipoBase(media.mimetype)]) return { texto: "❌ Solo puedo hacer stickers de fotos, videos y GIFs." };
     return await armarSticker(media, { sonido: true });
   } catch (e) {
@@ -198,4 +189,13 @@ async function comandoSticker(message) {
   }
 }
 
-module.exports = { armarSticker, comandoSticker, esPedidoDeSticker, NOMBRE, USO };
+// Para comparar el audio de un sticker con sonido con el que sube el bot:
+// tipo, duración, tamaño y el principio de la ruta (dice el tipo de media),
+// nunca las claves.
+function resumenAudio(a) {
+  if (!a) return String(a);
+  return `mimetype=${a.mimetype} duration=${a.duration}(${typeof a.duration}) size=${a.size} ` +
+    `ruta=${String(a.directPath || "").slice(0, 22)} mms3=${String(a.deprecatedMms3Url || "").replace(/^https?:\/\/[^/]+/, "").slice(0, 22)}`;
+}
+
+module.exports = { resumenAudio, armarSticker, comandoSticker, esPedidoDeSticker, NOMBRE, USO };
