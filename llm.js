@@ -108,7 +108,7 @@ function manejarAuth({ conn, hash, model, v, caps }) {
   conexiones.set(conn, { llmId: agente.id, model, version: v, caps, jobActual: null });
   porLlm.set(agente.id, conn);
   enviarAlGateway({ kind: "authResult", conn, ok: true });
-  console.log(`🧠 [llm] Conectado el LLM de ${agente.owner_name || agente.owner_phone} (${model}, agente v${v}${caps.includes("image") ? ", con imágenes" : ""}).`);
+  console.log(`🧠 [llm] Conectado el LLM #${agente.id} (${model}, agente v${v}${caps.includes("image") ? ", con imágenes" : ""}).`);
 }
 
 function manejarReply({ conn, job, text, error }) {

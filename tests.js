@@ -63,6 +63,7 @@ async function simulate(text, isAdminFlag = false, fromMe = false, expectedInRep
     console.error(`❌ ERROR CRÍTICO: ${e.message}`);
     hasFailed = true;
   }
+  return capturedReply;
 }
 
 // ─── LÓGICA DE INTERVALOS (Para el bug de freq) ───────────────────────────────
@@ -326,6 +327,21 @@ async function testsLlm() {
     ["/admin say 2 phrases\nhola", "/admin say 2 phrases\nhola"], ["/mbot frases", "/mbot frases"],
     // Los comandos de granos se fueron a motibot-granos: ya no se traducen.
     ["/mbot market", "/mbot market"],
+    // Cada comando anda en español y en inglés.
+    ["/mbot ayuda", "/mbot help"], ["/mbot Estado", "/mbot status"], ["/mbot hora", "/mbot time"],
+    ["/mbot frase", "/mbot phrase"], ["/mbot frase apagar", "/mbot phrase off"], ["/mbot phrase prender", "/mbot phrase on"],
+    ["/mbot phrase desactivar", "/mbot phrase off"], ["/mbot phrases activar", "/mbot frases on"], ["/mbot frases apagar", "/mbot frases off"],
+    ["/mbot agregar", "/mbot add"], ["/mbot quitar", "/mbot remove"], ["/mbot lista", "/mbot list"],
+    ["/mbot idioma en", "/mbot lang en"], ["/mbot usar personalizada", "/mbot use custom"], ["/mbot usar clásica", "/mbot use default"],
+    ["/mbot use classic", "/mbot use default"], ["/mbot reloj 15", "/mbot clock 15"], ["/mbot frecuencia 3", "/mbot freq 3"],
+    ["/mbot key new", "/mbot llave nueva"], ["/mbot delete my data", "/mbot borrar mis datos"],
+    ["/mbot delete my data confirm", "/mbot borrar mis datos confirmar"],
+    ["/mbot imagen apagar", "/mbot image off"], ["/mbot imagen apagar la luz", "/mbot image apagar la luz"],
+    ["/mbot live apagar", "/mbot live off"], ["/mbot llm agregar", "/mbot llm add"], ["/mbot llm quitar", "/mbot llm remove"],
+    ["/mbot sticker", "/mbot sticker"], ["/guardar", "/add"], ["/add", "/add"], ['/nueva "x" - y', '/new "x" - y'],
+    ["/cumple lista", "/birthday list"], ["/Cumpleaños @a 8/4/2000", "/birthday @a 8/4/2000"], ["/cumpleanos", "/birthday"],
+    ["/birthday lista", "/birthday list"], ["/ideas lista", "/ideas list"], ["/idea lista de cosas", "/idea lista de cosas"],
+    ["/admin phrase apagar 2", "/admin phrase off 2"], ["/admin frases prender 2", "/admin frases on 2"],
   ];
   const fallan = traducciones.filter(([e, s]) => traducirComando(e) !== s);
   chequear(!fallan.length, `traduce ${traducciones.length} comandos en inglés${fallan.length ? ` (fallan: ${fallan.map((f) => f[0]).join(", ")})` : ""}`);
@@ -340,6 +356,59 @@ async function testsLlm() {
   }
   // Un comando de granos ahora es desconocido, no un pedido al LLM.
   await simulate(traducirComando("/mbot market"), true, false, "no lo tengo en mi memoria");
+
+  // Ningún alias puede pisar el nombre de otro comando: ni como clave ni
+  // apuntando a algo que no existe.
+  const { MBOT, RAIZ, ADMIN, ARGS } =require("./comandos-en");
+  const internos = {
+    mbot: ["help", "status", "add", "remove", "list", "stop", "time", "lang", "use", "llave", "clock", "freq", "phrase",
+      "frases", "modelos", "llm", "live", "borrar", "image", "sticker"],
+    raiz: ["new", "add", "birthday", "idea", "ideas", "admin", "mbot"],
+    admin: ["groups", "grupos", "info", "rename", "nombre", "alta", "baja", "on", "off", "leave", "salir", "delete", "borrar",
+      "say", "decir", "phrase", "frases", "frase", "help", "ayuda"],
+    arg: ["on", "off", "custom", "default", "add", "remove", "nueva", "reset", "api", "share", "delete", "borrar", "list", "es", "en"],
+  };
+  const choques = [];
+  const revisar = (nombre, tabla, propios) => {
+    for (const [alias, interno] of Object.entries(tabla)) {
+      if (propios.includes(alias)) choques.push(`${nombre}: "${alias}" ya es un comando`);
+      if (!propios.includes(interno)) choques.push(`${nombre}: "${alias}" apunta a "${interno}", que no existe`);
+    }
+  };
+  revisar("mbot", MBOT, internos.mbot);
+  revisar("raiz", RAIZ, internos.raiz);
+  revisar("admin", ADMIN, internos.admin);
+  for (const [sub, tabla] of Object.entries(ARGS)) revisar(`arg ${sub}`, tabla, internos.arg);
+  chequear(!choques.length, `ningún alias pisa a otro comando${choques.length ? ` (${choques.join("; ")})` : ""}`);
+  // Con el live prendido, "@MotiBot hora de irnos?" es una pregunta; "@MotiBot hora", un comando.
+  const { pareceCharla } = require("./comandos-en");
+  chequear(pareceCharla("hora de irnos?") && pareceCharla("lista de compras") && pareceCharla("frase motivadora para hoy") &&
+    !pareceCharla("hora") && !pareceCharla("frase on") && !pareceCharla("cumple lista") && !pareceCharla("idioma en") &&
+    !pareceCharla("frecuencia 3") && !pareceCharla("help me with this"),
+    "una palabra en español de todos los días es comando solo sola o con un argumento de comando");
+  chequear(require("./comandos-en").traducirComando("/mbot borrar mis datos confirm") === "/mbot borrar mis datos confirmar",
+    "\"confirm\" también vale con el comando en español");
+
+  // El modo live no manda los alias a la IA: son comandos.
+  db.setGroupLive(grupo, 999, "test");
+  const sinIA = ["@MotiBot ayuda", "/mbot estado", "@MotiBot frase", "/mbot lista", "@MotiBot cumpleaños lista", "/mbot key new", "/mbot delete my data"]
+    .filter((t) => live.preguntaDelMensaje({ fromMe: false, from: grupo, body: t }, esBot) !== null);
+  chequear(!sinIA.length, `los alias no van al LLM con live prendido${sinIA.length ? ` (van: ${sinIA.join(", ")})` : ""}`);
+  db.borrarGroupLive(grupo);
+
+  // Con las frases apagadas en un grupo, MotiBot solo deja de hablar solo: lo
+  // que se le pide responde igual y el menú es el de siempre.
+  const apagar = await simulate("/mbot phrase off", true, false, "Si me piden una frase, un sticker");
+  chequear(apagar.includes("Frases automáticas apagadas") && apagar.includes("`/mbot phrase on`"), "apagar en un grupo avisa qué se apaga y que lo pedido sigue andando");
+  chequear(!db.isPhrasesEnabled(grupo), "las frases del grupo quedaron apagadas");
+  await simulate("/mbot phrase", true, false, '_"');
+  const ayuda = await simulate("/mbot help", false, false, "Gestión de Frases");
+  chequear(ayuda.includes("andan en español o en inglés") && !ayuda.includes("están apagadas"), "el menú es el normal, con la línea de los dos idiomas");
+  await simulate("/mbot status", true, false, "Frases automáticas: apagadas");
+  await simulate("/birthday list", true, false, "cumpleaños");
+  await simulate("/idea", true, false, "Qué mejorarías");
+  const prender = await simulate("/mbot phrase on", true, false, "saludar los cumpleaños");
+  chequear(prender.includes("Frases automáticas prendidas") && db.isPhrasesEnabled(grupo), "prender en un grupo avisa que vuelven la frase diaria y los cumpleaños");
 
   console.log("\n--- Test 14: Comandos /mbot live y /mbot llm ---");
   await simulate("/mbot live", false, false, "Solo los admins");
@@ -757,6 +826,31 @@ async function testsLlm() {
     ca("admin_decir", { grupo: 1, texto: "@MotiBot stop" }) === null && ca("admin_decir", { grupo: 1, texto: "x".repeat(501) }) === null &&
     ca("admin_decir", { grupo: 1, texto: "mirá sk-ant-api03-ABCDEFGHIJKLMNOP" }) === null && ca("admin_leave", { grupo: 1 }) === null,
     "el modelo no puede colar otro comando, un texto que sea comando ni una key");
+  chequear(ca("admin_decir", { grupo: 1, texto: "entren a https://ejemplo.com" }) === null &&
+    ca("admin_decir", { grupo: 1, texto: "miren www.ejemplo.com" }) === null, "admin_decir no acepta links");
+
+  // Turno con contenido de afuera (archivos o web): admin_decir no va.
+  const ofrece = (h, n) => h.definiciones.some((d) => d.name === n);
+  const conArch = tools26.paraMensaje({}, null, { ...ctxBase, privado: true, admin: true, conAdjuntos: true });
+  chequear(!ofrece(conArch, "admin_decir") && ofrece(conArch, "admin_grupos") && ofrece(conArch, "leer_doc_admin") &&
+    (await conArch.ejecutar("admin_decir", { grupo: 1, texto: "hola" })).error,
+    "con archivos en el turno no se ofrece ni se ejecuta admin_decir (las de lectura sí)");
+  const trasWeb = tools26.paraMensaje({}, null, { ...ctxBase, privado: true, admin: true });
+  const listaWeb = trasWeb.trasWeb([...trasWeb.definiciones, { type: "web_search_20250305", name: "web_search" }]);
+  chequear(ofrece(trasWeb, "admin_decir") && !listaWeb.some((t) => t.name === "admin_decir") && listaWeb.some((t) => t.name === "web_search") &&
+    (await trasWeb.ejecutar("admin_decir", { grupo: 1, texto: "hola" })).error,
+    "después de buscar en la web, admin_decir sale de la lista y se rechaza");
+  chequear(tools26.paraMensaje({}, null, { ...ctxBase, privado: true }).web === true &&
+    tools26.paraMensaje({}, null, { ...ctxBase, privado: false }).web === false, "búsqueda web solo por privado");
+
+  // Archivo de un mensaje citado: en grupos, solo el de quien pregunta.
+  const yo = { phone: "5491100000001", lid: "111" };
+  chequear(!tools26.aceptaArchivoCitado(false, yo, { phone: "5491100000002", lid: "222" }) &&
+    !tools26.aceptaArchivoCitado(false, yo, { phone: null, lid: null }) &&
+    tools26.aceptaArchivoCitado(false, yo, { phone: null, lid: "111" }) &&
+    tools26.aceptaArchivoCitado(false, { phone: "5491100000001", lid: null }, { phone: "5491100000001", lid: "111" }),
+    "en grupos, el archivo citado de otra persona no entra; el propio sí (por teléfono o por lid)");
+  chequear(tools26.aceptaArchivoCitado(true, yo, { phone: "5491100000002", lid: null }), "por privado, cualquier archivo citado entra");
   const mandados26 = [];
   const cliente26 = { sendMessage: async (id, t) => { mandados26.push({ id, t }); } };
   const gDecir = `decir-test-${Date.now()}@g.us`;
@@ -778,6 +872,36 @@ async function testsLlm() {
   await tools26.paraMensaje(msgOtro26, cliente26, { ...ctxBase, privado: true, admin: true })
     .ejecutar("admin_decir", { grupo: nDecir, texto: "tampoco" });
   chequear(mandados26.length === 0, "aunque la herramienta se ejecutara, /admin say rechaza a quien no es super admin");
+  // Un /admin say que empieza con "/" volvería por message_create como comando del bot.
+  mandados26.length = 0; respuestas26.length = 0;
+  await require("./commands").handleCommand({ ...msgAdmin26, body: `/admin say ${nDecir} /mbot stop`, client: cliente26 }, cliente26);
+  chequear(mandados26.length === 0 && respuestas26.some((r) => /no puede empezar/.test(r)),
+    "/admin say no manda textos que empiezan con / (el bot los ejecutaría)");
+
+  // En el loop: el modelo busca en la web y después pide admin_decir.
+  const KWeb = require("@anthropic-ai/sdk").default || require("@anthropic-ai/sdk");
+  const createWeb = KWeb.Messages.prototype.create;
+  const pedidosWeb = [];
+  const respWeb = [
+    { stop_reason: "pause_turn", content: [{ type: "server_tool_use", id: "s1", name: "web_search", input: { query: "x" } }] },
+    { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "admin_decir", input: { grupo: nDecir, texto: "lo de la web" } }] },
+    { stop_reason: "end_turn", content: [{ type: "text", text: "listo" }] },
+  ];
+  KWeb.Messages.prototype.create = async function (params) {
+    pedidosWeb.push(JSON.parse(JSON.stringify(params)));
+    return respWeb.shift();
+  };
+  mandados26.length = 0;
+  try {
+    const hWeb = tools26.paraMensaje(msgAdmin26, cliente26, { ...ctxBase, privado: true, admin: true });
+    await llmApi.preguntar({ provider: "claude", model: "claude-haiku-4-5", key: "sk-ant-fake" }, [{ role: "user", content: "buscá y mandá" }], hWeb);
+    const decirEn = (p) => (p?.tools || []).some((t) => t.name === "admin_decir");
+    const resultadoWeb = pedidosWeb[2]?.messages.at(-1)?.content?.[0];
+    chequear(decirEn(pedidosWeb[0]) && !decirEn(pedidosWeb[1]) && !decirEn(pedidosWeb[2]) && resultadoWeb?.is_error === true &&
+      mandados26.length === 0, "en el loop, tras web_search admin_decir sale de la lista y no manda nada");
+  } finally {
+    KWeb.Messages.prototype.create = createWeb;
+  }
   db.deleteGroupCompleto(gDecir);
 
   // De punta a punta por privado: el prompt y las herramientas de gestión solo van al super admin.
@@ -817,6 +941,17 @@ async function testsLlm() {
     client: { getContactLidAndPhone: async () => [{ pn: "5491100000556@c.us" }] } };
   const lidSinNada = { from: "888000111222555@lid", fromMe: false, getContact: async () => { throw new Error("x"); }, client: {} };
   chequear(await cmd26.esSuperAdmin(lidAdmin) === true, "el super admin se reconoce por su @lid aunque getContact() falle");
+  // "/mbot use custom" usaba el id crudo: desde un @lid, el super admin no
+  // tenía la activación inmediata.
+  const usarCustom = async (m) => {
+    db.addGroup(m.from, "Chat de prueba");
+    const r = [];
+    await cmd26.handleCommand({ ...m, to: "x@c.us", body: "/mbot use custom", type: "chat", id: { _serialized: `custom-${m.from}` },
+      reply: async (t) => { r.push(String(t)); } }, m.client);
+    return r.join(" | ");
+  };
+  chequear(/Activación inmediata/.test(await usarCustom(lidAdmin)) && !/Activación inmediata/.test(await usarCustom(lidOtro)),
+    "el super admin escrito desde un @lid activa la librería custom al instante; otro no");
   chequear(await cmd26.esSuperAdmin(lidOtro) === false && await cmd26.esSuperAdmin(lidSinNada) === false,
     "otro número, o un @lid que no se puede resolver, no es super admin");
   // WhatsApp nuevo: getContact().number trae los dígitos del lid, no el teléfono.
@@ -1020,6 +1155,9 @@ async function runTests() {
 
     await testsLlm();
     await testsSticker();
+    await testsPanelWeb();
+    testsLogPrivado();
+    await testsRetencion();
 
   } catch (err) {
     console.error("\n❌ FALLO GLOBAL:", err.message);
@@ -1103,12 +1241,237 @@ async function testsSticker() {
     chequear(orden.join() === "1,2,3" && hechos.map((h) => h.n).join() === "1,2,3" &&
       JSON.stringify(avisos) === JSON.stringify([[2, 1, true], [3, 2, true]]),
       "cola de stickers: de a uno, en orden, y avisa la posición al que espera");
+    // El tiempo prometido suma según el tipo de cada uno: un video adelante
+    // pesa mucho más que una foto.
+    const esperas = [];
+    await Promise.all([true, false, true].map((animado) =>
+      sticker.ponerEnCola(tarea(0), (pos, ms) => esperas.push(ms), animado)));
+    chequear(esperas.length === 2 && esperas[0] > 40000 && esperas[0] < 60000 && esperas[1] - esperas[0] > 40000,
+      "cola de stickers: estima el tiempo por tipo (foto o video)");
     let rechazado = false;
     try { await sticker.armarSticker({ mimetype: "application/x-mpegurl", data: png }); } catch { rechazado = true; }
     chequear(rechazado, "formato fuera de la lista no llega a ffmpeg");
+    // En el server ffmpeg corre en bwrap: sin red ni entorno, y la única
+    // carpeta escribible es la del sticker.
+    const [prog, argv] = sticker.comandoFfmpeg(["-i", "/x/in"], "/x", true);
+    const binds = argv.flatMap((a, i) => a === "--bind" ? [argv[i + 1]] : []);
+    chequear(prog === "/usr/bin/bwrap" && ["--unshare-all", "--clearenv", "--die-with-parent"].every((f) => argv.includes(f)) &&
+      JSON.stringify(binds) === '["/x"]' && argv.slice(argv.indexOf("--") + 2).join() === "-i,/x/in",
+      "ffmpeg en sandbox: sin red ni entorno, solo ve la carpeta del sticker");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
+// Panel web sobre HTTP de verdad: express en un puerto libre, misma base
+// descartable que el resto de los tests.
+async function testsPanelWeb() {
+  console.log("\n--- Test: panel web (llave por cookie) ---");
+  const express = require("express");
+  const { montarPanel } = require("./panel-web");
+  const app = express();
+  app.use(express.json());
+  montarPanel(app);
+  const server = app.listen(0);
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const pedir = (ruta, opciones = {}) => fetch(base + ruta, { redirect: "manual", ...opciones });
+  const cookieDe = (res) => (res.headers.getSetCookie()[0] || "").split(";")[0];
+  const borrarCon = (ruta, cookie, body) => pedir(ruta, {
+    method: "DELETE", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body),
+  });
+
+  const g = "120363000000777@g.us";
+  const nombre = "Panel Secreto";
+  try {
+    db.addGroup(g, nombre);
+    const llave = db.getGroupToken(g);
+    chequear(/^[0-9a-f]{32}$/.test(llave), "llave nueva de 128 bits");
+
+    const r1 = await pedir(`/frases/${g}`);
+    const r2 = await pedir("/frases/999999999999@g.us");
+    const b1 = await r1.text(), b2 = await r2.text();
+    chequear(r1.status === 200 && r2.status === 200 && b1 === b2 && !b1.includes(nombre),
+      "sin llave: misma pantalla para un chat que existe y uno que no, sin el nombre");
+    chequear(r1.headers.get("x-frame-options") === "DENY" && r1.headers.get("content-security-policy") === "frame-ancestors 'none'" &&
+      r1.headers.get("referrer-policy") === "no-referrer" && r1.headers.get("cache-control") === "no-store" &&
+      r1.headers.get("x-content-type-options") === "nosniff", "cabeceras de seguridad en el panel");
+
+    const mala = await pedir(`/frases/${g}?key=${"0".repeat(32)}`);
+    chequear((await mala.text()).includes("Llave inválida") && mala.headers.getSetCookie().length === 0, "llave inválida: login con error y sin cookie");
+
+    const canje = await pedir(`/frases/${g}?key=${llave}`);
+    const sc = canje.headers.getSetCookie();
+    chequear(canje.status === 303 && canje.headers.get("location") === `/frases/${g}` && sc.length === 2 &&
+      sc.every((c) => /HttpOnly/i.test(c) && /SameSite=Lax/i.test(c) && /Secure/i.test(c)) &&
+      sc.some((c) => c.includes(`Path=/frases/${g}`)) && sc.some((c) => c.includes(`Path=/ideas/${g}`)),
+      "llave válida: 303 a la URL limpia + cookie HttpOnly/Secure/Lax para los dos paneles");
+    const cookie = cookieDe(canje);
+
+    const panel = await pedir(`/frases/${g}`, { headers: { Cookie: cookie } });
+    const ideas = await pedir(`/ideas/${g}`, { headers: { Cookie: cookie } });
+    const htmlPanel = await panel.text();
+    chequear(htmlPanel.includes(nombre) && !htmlPanel.includes(llave) && (await ideas.text()).includes(nombre),
+      "con la cookie se abren los dos paneles (y la llave no va en la página)");
+
+    chequear((await borrarCon(`/frases/${g}`, null, { phraseIds: [1] })).status === 401, "DELETE sin cookie → 401");
+    const ajeno = await borrarCon("/frases/999999999999@g.us", cookie, { phraseIds: [1] });
+    chequear(ajeno.status === 401, "DELETE en un chat que no existe → 401");
+    const malos = await Promise.all([{ phraseIds: "1" }, { phraseIds: ["1a"] }, { phraseIds: [1.5] }, { phraseIds: Array(501).fill(1) }, {}]
+      .map((b) => borrarCon(`/frases/${g}`, cookie, b)));
+    chequear(malos.every((r) => r.status === 400), "DELETE con ids raros o más de 500 → 400");
+
+    db.addCustomPhrase(g, "Frase a borrar", "Autor", "test");
+    const idFrase = db.getCustomPhrasesList(g)[0].id;
+    const idIdea = db.addIdea(g, "Idea a borrar", "Autor", "1@c.us");
+    const okF = await borrarCon(`/frases/${g}`, cookie, { phraseIds: [String(idFrase)] });
+    const okI = await borrarCon(`/ideas/${g}`, cookie, { ideaIds: [Number(idIdea)] });
+    chequear(okF.status === 200 && okI.status === 200 && db.getCustomPhrasesList(g).length === 0 && db.countIdeas(g) === 0,
+      "DELETE con cookie borra frases e ideas");
+
+    const salir = await pedir(`/frases/${g}/salir`, { method: "POST", headers: { Cookie: cookie } });
+    const sb = salir.headers.getSetCookie();
+    chequear(salir.status === 303 && sb.length === 2 && sb.every((c) => /^mbot_llave=;/.test(c) && /Expires=Thu, 01 Jan 1970/.test(c)),
+      "cerrar sesión borra las dos cookies");
+
+    const nueva = db.rotateGroupToken(g);
+    const vieja = await pedir(`/frases/${g}`, { headers: { Cookie: cookie } });
+    chequear(nueva !== llave && /^[0-9a-f]{32}$/.test(nueva) && (await vieja.text()) === b1, "llave renovada: la cookie vieja ya no abre");
+
+    db.removeGroup(g);
+    const trasBaja = db.getGroupToken(g);
+    chequear(trasBaja !== nueva, "dar de baja el chat renueva la llave");
+    const inactivo = await pedir(`/frases/${g}?key=${trasBaja}`);
+    chequear(inactivo.status === 200 && !inactivo.headers.get("location") && !(await inactivo.text()).includes(nombre),
+      "chat dado de baja: ni con su llave abre el panel");
+
+    // /mbot llave nueva: renueva y la llave no aparece en el chat.
+    process.env.TUNNEL_URL ||= "https://test.example";
+    const gt = "123456789@g.us";
+    const antes = db.getGroupToken(gt);
+    let respuesta = "";
+    const privados = [];
+    await handleCommand({
+      body: "/mbot llave nueva", from: gt, author: "123456789@c.us", fromMe: false,
+      getChat: async () => ({ isGroup: true, name: "Grupo de Test", participants: [{ id: { user: "123456789", _serialized: "123456789@c.us" }, isAdmin: true }] }),
+      getContact: async () => ({ pushname: "Sora Tester", number: "123456789" }),
+      reply: async (t) => { respuesta = t; },
+    }, { sendMessage: async (id, t) => { privados.push(t); } });
+    const despues = db.getGroupToken(gt);
+    chequear(despues !== antes && respuesta.includes("renovada") && !respuesta.includes(despues) &&
+      privados.some((t) => t.includes(`?key=${despues}`)) && privados.includes(despues),
+      "/mbot llave nueva: renueva, avisa en el chat sin la llave y la manda por privado");
+  } catch (e) {
+    chequear(false, `panel web: ${e.message}`);
+  } finally {
+    server.close();
+  }
+}
+
 runTests();
+
+// Los logs de PM2 no guardan teléfonos, nombres de personas ni texto de los
+// comandos (ISO 27701): solo los últimos 4 dígitos para seguir un caso.
+function testsLogPrivado() {
+  console.log("--- Test: logs sin datos personales ---");
+  const l = require("./log-privado");
+  chequear(l.ocultarId("5491122334455@c.us") === "…4455@c.us" && l.ocultarId("98765432101234@lid") === "…1234@lid" &&
+    l.ocultarId("120363@g.us") === "120363@g.us", "ids de persona tapados, grupos enteros");
+  chequear(l.ocultarIds("remitente [5491122334455, 98765432101234@lid]") === "remitente […4455, …1234@lid]",
+    "ids sueltos dentro de un texto, tapados");
+  chequear(l.chatParaLog("5491122334455@c.us", "Juan Pérez") === "…4455@c.us" && l.chatParaLog("1203@g.us", "Amigos") === "Amigos (1203@g.us)",
+    "un chat privado va sin el nombre de la persona");
+  chequear(l.comandoParaLog("/mbot new La frase de alguien") === "/mbot new …" && l.comandoParaLog("/mbot list") === "/mbot list",
+    "de un comando solo se loguean las dos primeras palabras");
+}
+
+// Retención de chats dados de baja y /mbot borrar mis datos (ISO 27701).
+async function testsRetencion() {
+  console.log("\n--- Test: retención de bajas y borrado de datos personales ---");
+  const raw = new (require("better-sqlite3"))(process.env.MOTIBOT_DB);
+  const DIA = 24 * 60 * 60 * 1000;
+  const s = Date.now();
+  const [viejo, reciente, activo] = [`${s}1@g.us`, `${s}2@g.us`, `${s}3@g.us`];
+  for (const g of [viejo, reciente, activo]) db.addGroup(g, "Retención");
+  db.removeGroup(viejo);
+  db.removeGroup(reciente);
+  chequear(db.getGroup(viejo).inactive_since > 0, "dar de baja anota inactive_since");
+  raw.prepare(`UPDATE groups SET inactive_since = ? WHERE group_id = ?`).run(s - 91 * DIA, viejo);
+  raw.prepare(`UPDATE groups SET inactive_since = ? WHERE group_id = ?`).run(s - 10 * DIA, reciente);
+  db.setBirthday(viejo, "1@c.us", "X", 1, 1, null, "Y");
+  chequear(db.purgarBajasViejas(s) >= 1 && !db.getGroup(viejo) && db.getBirthdaysList(viejo).length === 0 &&
+    db.getGroup(reciente) && db.getGroup(activo)?.active === 1,
+    "la purga borra solo las bajas de más de 90 días (la de hace 10 días y la activa quedan)");
+  db.addGroup(reciente, null);
+  chequear(db.getGroup(reciente).active === 1 && db.getGroup(reciente).inactive_since === null, "volver con /mbot add limpia inactive_since");
+
+  // Una persona con datos en todos lados, y otra que no se tiene que tocar.
+  const tel = `54911${String(s).slice(-8)}`, lid = `77${String(s).slice(-10)}`, otro = `54922${String(s).slice(-8)}`;
+  const g = activo;
+  const sembrar = () => {
+    db.setBirthday(g, `${tel}@c.us`, "Yo", 2, 3, null, "Yo");
+    db.setBirthday(reciente, `${lid}@lid`, "Yo", 2, 3, null, "Yo");
+    db.setBirthday(g, `${otro}@c.us`, "Otro", 4, 5, null, "Otro");
+    const mia = db.addIdea(g, "Una idea mía de prueba", "Yo", `${tel}@c.us`);
+    const ajena = db.addIdea(g, "Una idea ajena de prueba", "Otro", `${otro}@c.us`);
+    db.aplicarVotosDePoll(g, "poll-ret", [{ ideaId: ajena, voterId: `${lid}@lid` }, { ideaId: mia, voterId: `${otro}@c.us` }]);
+    db.crearRecordatorio(g, tel, `${tel}@c.us`, "acordate", s + DIA, null);
+    db.crearRecordatorio(g, otro, `${otro}@c.us`, "acordate", s + DIA, null);
+    db.guardarMemoria("user", `lid:${lid}`, "gustos", "cafe", "sin azúcar");
+    db.guardarMemoria("user", otro, "gustos", "cafe", "con azúcar");
+    const k = db.guardarLlmKey(tel, lid, "Yo", "claude", "claude-haiku-5-5", "enc", "sk-…");
+    db.compartirLlmKey(k.id, g);
+    db.setGroupLive(g, -k.id, "Yo");
+    db.guardarLlmAgent(`lid:${lid}`, lid, "Yo", `hash-${s}`);
+    db.guardarLlmKey(otro, null, "Otro", "claude", "claude-haiku-5-5", "enc", "sk-…");
+    db.registrarChatPrivado(`${tel}@c.us`, "Yo");
+    return { mia, ajena };
+  };
+  const { mia } = sembrar();
+  const yo = { phone: tel, lid };
+
+  chequear(JSON.stringify(db.borrarDatosDePersona({ phone: "", lid: null })) === JSON.stringify(db.borrarDatosDePersona({})) &&
+    db.datosDePersona({ phone: "", lid: "" }).cumples === 0 && db.datosDePersona(yo).cumples === 2,
+    "con ids vacíos no se borra ni se cuenta nada");
+  const antes = db.datosDePersona(yo);
+  chequear(antes.cumples === 2 && antes.votos === 1 && antes.ideas === 1 && antes.recordatorios === 1 && antes.memoria === 1 &&
+    antes.keys === 1 && antes.llms === 1 && antes.chatPrivado === 1, "datosDePersona cuenta todo lo de la persona, por teléfono y por lid");
+
+  // Comando: en un grupo no hace nada; sin pedido, "confirmar" no borra.
+  const cliente = { getContactLidAndPhone: async () => [{ pn: `${tel}@c.us`, lid: `${lid}@lid` }] };
+  const privado = (body) => {
+    const m = { body, from: `${tel}@c.us`, fromMe: false, respuesta: "", getContact: async () => ({ number: tel }) };
+    m.reply = async (t) => { m.respuesta = String(t); };
+    return m;
+  };
+  const enGrupo = privado("/mbot borrar mis datos");
+  Object.assign(enGrupo, { from: g, author: `${tel}@c.us`, getChat: async () => ({ isGroup: true, participants: [] }) });
+  await handleCommand(enGrupo, cliente);
+  chequear(enGrupo.respuesta.includes("privado") && db.datosDePersona(yo).cumples === 2, "en un grupo solo contesta que va por privado");
+  let m = privado("/mbot borrar mis datos confirmar");
+  await handleCommand(m, cliente);
+  chequear(m.respuesta.includes("No tengo ningún pedido") && db.datosDePersona(yo).cumples === 2, "sin pedido previo, confirmar no borra nada");
+  m = privado("/mbot borrar mis datos");
+  await handleCommand(m, cliente);
+  chequear(m.respuesta.includes("confirmar") && m.respuesta.includes("2 cumpleaños") && db.datosDePersona(yo).cumples === 2,
+    "el pedido muestra el resumen y todavía no borra");
+  m = privado("/mbot borrar mis datos confirmar");
+  await handleCommand(m, cliente);
+  const despues = db.datosDePersona(yo);
+  const idea = db.getIdeasList(g).find((i) => i.id === Number(mia));
+  chequear(m.respuesta.includes("Listo") && Object.values(despues).every((n) => n === 0),
+    "con la confirmación se borra todo lo de la persona");
+  chequear(idea && idea.author === "Anónimo" && idea.author_id === null && idea.votes === 1, "su idea queda anónima, con los votos de otros");
+  chequear(!db.getGroupLive(g) && db.getLlmKeysDeGrupo(g).length === 0 && !db.getLlmAgentPorDueno(`lid:${lid}`) && !db.getGroup(`${tel}@c.us`),
+    "sus keys salen de los grupos, el live se apaga y su chat privado se borra");
+  const deOtro = db.datosDePersona({ phone: otro });
+  chequear(deOtro.cumples === 1 && deOtro.votos === 1 && deOtro.ideas === 1 && deOtro.recordatorios === 1 && deOtro.memoria === 1 && deOtro.keys === 1,
+    "los datos de otra persona quedan intactos");
+  m = privado("/mbot borrar mis datos confirmar");
+  await handleCommand(m, cliente);
+  chequear(m.respuesta.includes("No tengo ningún pedido"), "la confirmación no se puede reusar");
+
+  db.borrarDatosDePersona({ phone: otro });
+  for (const x of [g, reciente]) db.deleteGroupCompleto(x);
+  raw.close();
+}

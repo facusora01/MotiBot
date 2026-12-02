@@ -18,7 +18,7 @@ Si la auth key de Tailscale vence (dura 90 días), el workflow falla en el paso 
 
 ## Tareas programadas (hora Argentina)
 Un cron corre cada minuto y dentro hace:
-- Frase diaria y cumpleaños de cada grupo en su horario (`/mbot clock`, `/mbot freq`); los grupos con las frases apagadas no las reciben.
+- Frase diaria y cumpleaños de cada grupo en su horario (`/mbot clock`, `/mbot freq`); los grupos con las frases automáticas apagadas no las reciben (pero responden todo lo que se les pide).
 - Recordatorios del modo live.
 - 04:00: limpia keys de IA sin uso (avisa a los 53 días, borra a los 60) y purga el historial de charlas de más de un día.
 Aparte: watchdog que reinicia si WhatsApp se cuelga y backup interno de `bot_session/` cada 6 h.
@@ -26,7 +26,7 @@ Aparte: watchdog que reinicia si WhatsApp se cuelga y backup interno de `bot_ses
 ## Quién puede qué
 - Cualquiera: frases, cumples, ideas, `/mbot llm ...` por privado.
 - Admins del grupo: `add`, `remove`, `lang`, `clock`, `freq`, `use`, `phrase on|off`, `live`, `image on|off`, paneles web (`list`, `ideas list`).
-- Super admin (números de `SUPER_ADMINS`, en su chat privado): `/mbot stop` (apaga bot y túnel; se levanta de nuevo por SSH), `/mbot sync`, el panel `/admin ...` (groups, info, rename, disable, enable, leave, delete, say, phrase). Para los demás estos comandos no existen (no contestan).
+- Super admin (números de `SUPER_ADMINS`, en su chat privado): `/mbot stop` (apaga bot y túnel; se levanta de nuevo por SSH), el panel `/admin ...` (groups, info, rename, disable, enable, leave, delete, say, phrase). Para los demás estos comandos no existen (no contestan).
 
 ## Runbook
 El modelo no puede ejecutar nada: le dice al dueño qué correr en el servidor.
@@ -39,3 +39,18 @@ El modelo no puede ejecutar nada: le dice al dueño qué correr en el servidor.
 ## Límites y riesgos
 - whatsapp-web.js no es oficial: WhatsApp puede banear el número o romper la librería con una actualización de WhatsApp Web.
 - Un solo servidor y un solo proceso: si cae el servidor, la red o Tailscale, cae todo (bot y gateway). Sin réplica.
+
+## Rotación de logs
+
+Los logs de PM2 de MotiBot y su túnel (`~/.pm2/logs/motibot-*.log`,
+`cloudflare-tunnel-*.log`) rotan todos los días a las 03:30 (hora de
+Argentina) y se guardan 14 días, comprimidos. Lo hace el `logrotate` del
+sistema desde un timer de systemd del usuario `sora`, no `pm2-logrotate` (que
+deja un proceso de Node corriendo todo el tiempo para algo de un segundo por
+día). El server no tiene `cron`.
+
+- Config: `~/.config/logrotate/motibot.conf` (con `copytruncate`: PM2 sigue
+  escribiendo sin reiniciar nada). Estado: `~/.config/logrotate/estado`.
+- Timer: `~/.config/systemd/user/logrotate-motibot.{service,timer}`.
+  `systemctl --user list-timers | grep logrotate` muestra la próxima corrida.
+- Los logs de los otros proyectos de PM2 no están incluidos.

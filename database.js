@@ -217,6 +217,11 @@ agregarColumna("group_settings", "images_enabled", "INTEGER DEFAULT 0");
 // Esfuerzo elegido con /mbot modelos ('low' | 'medium' | 'high'). NULL = el
 // de siempre para ese modelo (ver esfuerzoDe en llm-api.js).
 agregarColumna("llm_keys", "esfuerzo", "TEXT");
+// Cuándo se dio de baja el chat (epoch ms). A los RETENCION_BAJAS_DIAS el cron
+// diario lo borra entero (purgarBajasViejas). NULL = activo. Las bajas que ya
+// estaban sin fecha arrancan a contar hoy: nada se borra el día del deploy.
+agregarColumna("groups", "inactive_since", "INTEGER");
+db.prepare(`UPDATE groups SET inactive_since = ? WHERE active = 0 AND inactive_since IS NULL`).run(Date.now());
 // Haiku 4.5 y Sonnet 4.6 salieron de la lista de /mbot modelos: las keys pasan
 // a su 5.5 (con la fecha en el id, si la tenían). Idempotente: corre en cada arranque.
 for (const [viejo, nuevo] of [["claude-haiku-4-5", "claude-haiku-5-5"], ["claude-sonnet-4-6", "claude-sonnet-5-5"]]) {
@@ -287,13 +292,14 @@ function esNombreDeRelleno(groupId, nombre) {
 // groupName null = no se pudo leer: un grupo ya registrado conserva el nombre
 // que tenía (antes se pisaba con el de relleno) y uno nuevo recibe el relleno.
 function addGroup(groupId, groupName) {
-  const token = crypto.randomBytes(8).toString('hex');
+  const token = nuevaLlave();
 
   const stmt = db.prepare(`
     INSERT INTO groups (group_id, group_name, active, web_token)
     VALUES (?, COALESCE(?, ?), 1, ?)
     ON CONFLICT(group_id) DO UPDATE SET
       active = 1,
+      inactive_since = NULL,
       group_name = COALESCE(?, groups.group_name, excluded.group_name),
       web_token = COALESCE(groups.web_token, excluded.web_token) -- 🛡️ No pisa el token si ya existe
   `);
@@ -306,8 +312,26 @@ function renombrarGrupo(groupId, nombre) {
   return db.prepare(`UPDATE groups SET group_name = ? WHERE group_id = ?`).run(nombre, groupId).changes > 0;
 }
 
+// Llave del panel web: 128 bits. Las de 64 bits que ya existen siguen
+// valiendo hasta que se renueven.
+function nuevaLlave() {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+// Llave nueva para el panel: la anterior deja de abrir apenas se cambia.
+function rotateGroupToken(groupId) {
+  const token = nuevaLlave();
+  db.prepare(`UPDATE groups SET web_token = ? WHERE group_id = ?`).run(token, groupId);
+  return token;
+}
+
 function removeGroup(groupId) {
-  db.prepare(`UPDATE groups SET active = 0 WHERE group_id = ?`).run(groupId);
+  // La llave se renueva al irse: si el grupo vuelve con /mbot add, la vieja no
+  // revive (addGroup conserva la que hay, y esta no la tiene nadie).
+  // inactive_since se conserva si ya estaba de baja: repetir la baja no
+  // estira el plazo de retención.
+  db.prepare(`UPDATE groups SET active = 0, web_token = ?, inactive_since = COALESCE(inactive_since, ?) WHERE group_id = ?`)
+    .run(nuevaLlave(), Date.now(), groupId);
   db.prepare(`DELETE FROM group_live WHERE group_id = ?`).run(groupId);
   // Si el grupo vuelve, cada dueño decide de nuevo si comparte su key.
   db.prepare(`DELETE FROM llm_key_groups WHERE group_id = ?`).run(groupId);
@@ -355,6 +379,20 @@ function deleteGroupCompleto(groupId) {
   return borrar();
 }
 
+// Retención: un chat dado de baja guarda sus datos RETENCION_BAJAS_DIAS por si
+// vuelve; pasado ese plazo se borra entero. Lo llama el cron diario.
+const RETENCION_BAJAS_DIAS = 90;
+
+function purgarBajasViejas(ahoraMs) {
+  const limite = ahoraMs - RETENCION_BAJAS_DIAS * 24 * 60 * 60 * 1000;
+  const viejas = db.prepare(`
+    SELECT group_id FROM groups WHERE active = 0 AND inactive_since IS NOT NULL AND inactive_since < ?
+  `).all(limite);
+  let n = 0;
+  for (const g of viejas) if (deleteGroupCompleto(g.group_id)) n++;
+  return n;
+}
+
 // Un chat privado se registra como cualquier otro chat, pero al reves que un
 // grupo: NADA prendido de entrada. En un grupo alguien hace /mbot add porque
 // quiere las frases; en un privado la persona pidio una cosa puntual y no
@@ -373,7 +411,7 @@ function registrarChatPrivado(chatId, nombre) {
 
 // Reactiva un grupo ya conocido sin tocar su nombre ni su token.
 function reactivateGroup(groupId) {
-  const info = db.prepare(`UPDATE groups SET active = 1 WHERE group_id = ?`).run(groupId);
+  const info = db.prepare(`UPDATE groups SET active = 1, inactive_since = NULL WHERE group_id = ?`).run(groupId);
   db.prepare(`INSERT OR IGNORE INTO group_settings (group_id) VALUES (?)`).run(groupId);
   return info.changes > 0;
 }
@@ -1017,7 +1055,97 @@ function purgarCharla(antesTs) {
   return db.prepare(`DELETE FROM live_history WHERE ts < ?`).run(antesTs).changes;
 }
 
+// ─── DATOS DE UNA PERSONA (/mbot borrar mis datos) ────────────────────────────
+// Cada tabla guarda a la persona a su manera:
+//  - birthdays.user_id, ideas.author_id, idea_votes.voter_id: el id serializado
+//    de WhatsApp ("<tel>@c.us" o "<lid>@lid").
+//  - reminders.owner_clave, ai_docs ('user', scope_id) y llm_keys/llm_agents
+//    .owner_phone: la clave (el teléfono, o "lid:<lid>" si no se conocía);
+//    owner_lid: los dígitos del lid.
+//  - su chat privado, si lo registró: group_id "<tel>@c.us" o "<lid>@lid".
+// Quedan afuera, a propósito: custom_phrases.added_by, que guarda solo un
+// nombre visible sin id (no hay forma segura de saber de quién es, y la frase
+// es de la colección del grupo), y live_history, que se borra sola a las 24 h.
+// Siempre ids exactos, nunca LIKE; solo dígitos, así un id vacío o raro no
+// puede coincidir con nada.
+function idsDePersona({ phone, lid } = {}) {
+  const limpio = (x) => (x && /^\d+$/.test(String(x)) ? String(x) : null);
+  const tel = limpio(phone);
+  const l = limpio(lid);
+  if (!tel && !l) return null;
+  return {
+    wids: [tel && `${tel}@c.us`, l && `${l}@lid`].filter(Boolean),
+    claves: [tel, l && `lid:${l}`].filter(Boolean),
+    lid: l,
+  };
+}
+
+const marcas = (lista) => lista.map(() => "?").join(", ");
+
+// Las filas de llm_keys o llm_agents de la persona: por clave o por lid.
+function filasLlmDe(tabla, p) {
+  const porLid = p.lid ? " OR owner_lid = ?" : "";
+  return db.prepare(`SELECT id FROM ${tabla} WHERE owner_phone IN (${marcas(p.claves)})${porLid}`)
+    .all(...p.claves, ...(p.lid ? [p.lid] : []));
+}
+
+function datosDePersona(ids) {
+  const p = idsDePersona(ids);
+  const vacio = { cumples: 0, votos: 0, ideas: 0, recordatorios: 0, memoria: 0, keys: 0, llms: 0, chatPrivado: 0 };
+  if (!p) return vacio;
+  const contar = (sql, params) => db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get(...params).n;
+  return {
+    cumples: contar(`birthdays WHERE user_id IN (${marcas(p.wids)})`, p.wids),
+    votos: contar(`idea_votes WHERE voter_id IN (${marcas(p.wids)})`, p.wids),
+    ideas: contar(`ideas WHERE author_id IN (${marcas(p.wids)})`, p.wids),
+    recordatorios: contar(`reminders WHERE owner_clave IN (${marcas(p.claves)})`, p.claves),
+    memoria: contar(`ai_docs WHERE scope_tipo = 'user' AND scope_id IN (${marcas(p.claves)})`, p.claves),
+    keys: filasLlmDe("llm_keys", p).length,
+    llms: filasLlmDe("llm_agents", p).length,
+    chatPrivado: contar(`groups WHERE group_id IN (${marcas(p.wids)})`, p.wids),
+  };
+}
+
+// Todo en una transacción. Las ideas no se borran: son de la colección del
+// grupo, quedan como de "Anónimo" y sin id. Devuelve lo hecho (mismas claves
+// que datosDePersona) y los ids de los LLMs borrados, para desconectarlos.
+function borrarDatosDePersona(ids) {
+  const p = idsDePersona(ids);
+  const hecho = { cumples: 0, votos: 0, ideas: 0, recordatorios: 0, memoria: 0, keys: 0, llms: 0, chatPrivado: 0, llmIds: [] };
+  if (!p) return hecho;
+  const borrar = db.transaction(() => {
+    const w = marcas(p.wids);
+    const c = marcas(p.claves);
+    hecho.cumples = db.prepare(`DELETE FROM birthdays WHERE user_id IN (${w})`).run(...p.wids).changes;
+    hecho.votos = db.prepare(`DELETE FROM idea_votes WHERE voter_id IN (${w})`).run(...p.wids).changes;
+    hecho.ideas = db.prepare(`UPDATE ideas SET author = 'Anónimo', author_id = NULL WHERE author_id IN (${w})`)
+      .run(...p.wids).changes;
+    hecho.recordatorios = db.prepare(`DELETE FROM reminders WHERE owner_clave IN (${c})`).run(...p.claves).changes;
+    hecho.memoria = db.prepare(`DELETE FROM ai_docs WHERE scope_tipo = 'user' AND scope_id IN (${c})`)
+      .run(...p.claves).changes;
+    // Igual que /mbot llm api remove: la key, sus shares y el live que atendía.
+    for (const { id } of filasLlmDe("llm_keys", p)) {
+      borrarLlmKeyFila({ id });
+      hecho.keys++;
+    }
+    // Igual que /mbot llm remove: el LLM y el live de los grupos que atendía.
+    for (const { id } of filasLlmDe("llm_agents", p)) {
+      db.prepare(`DELETE FROM group_live WHERE llm_id = ?`).run(id);
+      db.prepare(`DELETE FROM llm_agents WHERE id = ?`).run(id);
+      hecho.llms++;
+      hecho.llmIds.push(id);
+    }
+    for (const wid of p.wids) if (deleteGroupCompleto(wid)) hecho.chatPrivado++;
+  });
+  borrar();
+  return hecho;
+}
+
 module.exports = {
+  RETENCION_BAJAS_DIAS,
+  purgarBajasViejas,
+  datosDePersona,
+  borrarDatosDePersona,
   isImagesEnabled,
   setImagesEnabled,
   esNombreDeRelleno,
@@ -1086,6 +1214,7 @@ module.exports = {
   getCustomPhrasesList,
   deleteMultiplePhrases,
   getGroupToken,
+  rotateGroupToken,
   activateCustomNow,
   setBirthday,
   getBirthdaysList,

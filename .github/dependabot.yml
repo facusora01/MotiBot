@@ -1,0 +1,12 @@
+# Avisa con un PR cuando una dependencia tiene un arreglo de seguridad o una
+# versión nueva. Semanal, para no llenar de PRs.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
