@@ -1026,7 +1026,15 @@ process.on('unhandledRejection', (reason, promise) => {
 
 const express = require("express");
 const app = express();
+// Todo entra por cloudflared en localhost: confiar solo en ese salto para que
+// req.ip sea la IP real del cliente (la que agrega Cloudflare) y no 127.0.0.1.
+app.set("trust proxy", "loopback");
 app.use(express.json());
+
+// Las páginas con llave se pueden adivinar a fuerza bruta: 60 pedidos cada
+// 15 min por IP alcanzan de sobra para un humano.
+const rateLimit = require("express-rate-limit").rateLimit;
+const limiteLlave = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false });
 // Puerto propio de MotiBot.
 // Si cambia, ajustar también el túnel de Cloudflare en deploy.yml.
 const PORT = process.env.PORT || 3001;
@@ -1043,12 +1051,25 @@ function safeHTML(str) {
   return str.replace(/[&<>"']/g, m => map[m]);
 }
 
+// Valor de JS seguro para meter dentro de un <script>: JSON.stringify no escapa
+// "<", y un "</script>" en el valor cerraría el bloque.
+function jsStr(v) {
+  return JSON.stringify(String(v ?? "")).replace(/</g, "\\u003c");
+}
+
+// Compara la llave sin filtrar por tiempo cuántos caracteres acertó.
+function llaveValida(key, token) {
+  if (typeof key !== "string" || typeof token !== "string" || !token) return false;
+  const a = Buffer.from(key), b = Buffer.from(token);
+  return a.length === b.length && require("crypto").timingSafeEqual(a, b);
+}
+
 // Guarda la llave en el dispositivo apenas se entra a un panel válido. Antes
 // solo se guardaba al tipearla en el formulario, así que quien entraba por un
 // link con la llave tenía que ingresarla igual en la visita siguiente.
 function scriptRecordarLlave(groupId, key) {
   return `<script>
-    try { localStorage.setItem('mbot_key_${groupId}', ${JSON.stringify(key)}); } catch (e) {}
+    try { localStorage.setItem(${jsStr('mbot_key_' + groupId)}, ${jsStr(key)}); } catch (e) {}
   </script>`;
 }
 
@@ -1058,7 +1079,7 @@ function paginaLogin(group, groupId, key) {
       <!DOCTYPE html>
       <html lang="es">
       <head>
-        <meta charset="UTF-8"><title>🔒 Login - ${group.group_name}</title>
+        <meta charset="UTF-8"><title>🔒 Login - ${safeHTML(group.group_name)}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
           body { font-family: sans-serif; background: #1a1a2e; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
@@ -1077,7 +1098,7 @@ function paginaLogin(group, groupId, key) {
           ${key ? '<p class="error">❌ Llave inválida</p>' : ''}
         </div>
         <script>
-          const CLAVE = 'mbot_key_${groupId}';
+          const CLAVE = ${jsStr('mbot_key_' + groupId)};
           // Si llegamos acá CON una llave, es porque no sirve: la borramos para
           // no reintentar con la misma en cada visita.
           if (window.location.search.includes('key')) localStorage.removeItem(CLAVE);
@@ -1096,7 +1117,7 @@ function paginaLogin(group, groupId, key) {
     `;
 }
 
-app.get("/frases/:groupId", (req, res) => {
+app.get("/frases/:groupId", limiteLlave, (req, res) => {
   const { groupId } = req.params;
   const { key } = req.query;
   const group = db.getGroup(groupId);
@@ -1104,7 +1125,7 @@ app.get("/frases/:groupId", (req, res) => {
 
   if (!group) return res.status(404).send("<h1 style='text-align:center;'>Grupo no encontrado</h1>");
 
-  if (!key || key !== groupToken) {
+  if (!llaveValida(key, groupToken)) {
     return res.send(paginaLogin(group, groupId, key));
   }
 
@@ -1113,7 +1134,7 @@ app.get("/frases/:groupId", (req, res) => {
     <!DOCTYPE html>
     <html lang="es">
     <head>
-      <meta charset="UTF-8"><title>Panel - ${group.group_name}</title>
+      <meta charset="UTF-8"><title>Panel - ${safeHTML(group.group_name)}</title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <style>
         :root { --bg: #f8f9fa; --border: #dee2e6; --primary: #007bff; --danger: #dc3545; }
@@ -1184,7 +1205,7 @@ app.get("/frases/:groupId", (req, res) => {
         async function deleteSelected() {
           if(!confirm('¿Borrar frases seleccionadas?')) return;
           const ids = Array.from(document.querySelectorAll('.p-cb:checked')).map(c => c.value);
-          const key = new URLSearchParams(window.location.search).get('key') || localStorage.getItem('mbot_key_${groupId}');
+          const key = new URLSearchParams(window.location.search).get('key') || localStorage.getItem(${jsStr('mbot_key_' + groupId)});
 
           try {
             const res = await fetch(window.location.pathname, {
@@ -1199,21 +1220,21 @@ app.get("/frases/:groupId", (req, res) => {
             }
           } catch(e) { alert('❌ Error de conexión al servidor.'); }
         }
-        function logout() { localStorage.removeItem('mbot_key_${groupId}'); window.location.href = window.location.pathname; }
+        function logout() { localStorage.removeItem(${jsStr('mbot_key_' + groupId)}); window.location.href = window.location.pathname; }
       </script>
     </body>
     </html>
   `);
 });
 
-app.delete("/frases/:groupId", (req, res) => {
+app.delete("/frases/:groupId", limiteLlave, (req, res) => {
   const { groupId } = req.params;
   const { phraseIds, key } = req.body;
 
   console.log(`\n🗑️ Petición de borrado para el grupo: ${groupId}`);
 
   const groupToken = db.getGroupToken(groupId);
-  if (!key || key !== groupToken) {
+  if (!llaveValida(key, groupToken)) {
     console.warn("⚠️ Intento de borrado RECHAZADO: Llave incorrecta.");
     return res.status(401).json({ error: "Llave maestra incorrecta o caducada." });
   }
@@ -1230,14 +1251,14 @@ app.delete("/frases/:groupId", (req, res) => {
 
 // Panel de ideas: mismo grupo, misma llave que /frases. Se entra por el botón
 // del panel de frases.
-app.get("/ideas/:groupId", (req, res) => {
+app.get("/ideas/:groupId", limiteLlave, (req, res) => {
   const { groupId } = req.params;
   const { key } = req.query;
   const group = db.getGroup(groupId);
   const groupToken = db.getGroupToken(groupId);
 
   if (!group) return res.status(404).send("<h1 style='text-align:center;'>Grupo no encontrado</h1>");
-  if (!key || key !== groupToken) return res.send(paginaLogin(group, groupId, key));
+  if (!llaveValida(key, groupToken)) return res.send(paginaLogin(group, groupId, key));
 
   const ideas = db.getIdeasRanking(groupId);
   const maxVotos = ideas.reduce((max, i) => Math.max(max, i.votes), 0);
@@ -1246,7 +1267,7 @@ app.get("/ideas/:groupId", (req, res) => {
     <!DOCTYPE html>
     <html lang="es">
     <head>
-      <meta charset="UTF-8"><title>Ideas - ${group.group_name}</title>
+      <meta charset="UTF-8"><title>Ideas - ${safeHTML(group.group_name)}</title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <style>
         :root { --bg: #f8f9fa; --border: #dee2e6; --danger: #dc3545; --gold: #ffc107; }
@@ -1300,7 +1321,7 @@ app.get("/ideas/:groupId", (req, res) => {
         async function deleteSelected() {
           if(!confirm('¿Borrar ideas seleccionadas? También se borran sus votos.')) return;
           const ids = Array.from(document.querySelectorAll('.i-cb:checked')).map(c => c.value);
-          const key = new URLSearchParams(window.location.search).get('key') || localStorage.getItem('mbot_key_${groupId}');
+          const key = new URLSearchParams(window.location.search).get('key') || localStorage.getItem(${jsStr('mbot_key_' + groupId)});
 
           try {
             const res = await fetch(window.location.pathname, {
@@ -1321,12 +1342,12 @@ app.get("/ideas/:groupId", (req, res) => {
   `);
 });
 
-app.delete("/ideas/:groupId", (req, res) => {
+app.delete("/ideas/:groupId", limiteLlave, (req, res) => {
   const { groupId } = req.params;
   const { ideaIds, key } = req.body;
 
   const groupToken = db.getGroupToken(groupId);
-  if (!key || key !== groupToken) {
+  if (!llaveValida(key, groupToken)) {
     console.warn("⚠️ Intento de borrado de ideas RECHAZADO: llave incorrecta.");
     return res.status(401).json({ error: "Llave maestra incorrecta o caducada." });
   }
@@ -1342,8 +1363,8 @@ app.delete("/ideas/:groupId", (req, res) => {
 });
 
 // Muestra el código de pairing EN VIVO. El mail manda acá. Token-protegida.
-app.get("/pair", (req, res) => {
-  if (!PAIR_TOKEN || req.query.key !== PAIR_TOKEN) {
+app.get("/pair", limiteLlave, (req, res) => {
+  if (!llaveValida(req.query.key, PAIR_TOKEN)) {
     return res.status(401).send("<h1 style='font-family:sans-serif;text-align:center'>🔒 Acceso denegado</h1>");
   }
 

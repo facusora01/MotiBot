@@ -16,6 +16,11 @@
   Cuadrados 1:1, recortados al centro.
   Animación y audio de hasta 10 s (antes se cortaban en 4,8 s). Cola de
   pedidos: el que espera recibe su posición y el tiempo estimado.
+- Las 7 alertas de code scanning de GitHub (2026-12-02): nombre del grupo
+  escapado en el `<title>` de los paneles, valores metidos en `<script>` con
+  `jsStr`, límite de 60 pedidos cada 15 min por IP en `/frases`, `/ideas` y
+  `/pair`, llaves comparadas en tiempo constante y permisos de solo lectura
+  para el token del workflow de deploy.
 
 ## En curso
 

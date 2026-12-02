@@ -1,5 +1,31 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Las 7 alertas de seguridad de code scanning
+
+**Qué se hizo.** GitHub (CodeQL) marcó 7 alertas. Las 7 se arreglaron:
+
+- XSS (4 alertas, `index.js`). El nombre del grupo iba sin escapar en el
+  `<title>` del login, del panel de frases y del de ideas. Lo cambia cualquiera
+  del grupo de WhatsApp, así que se podía meter un `</title><script>`. Ahora
+  pasa por `safeHTML`. Además, el `groupId` y la llave que se meten en los
+  `<script>` pasan por `jsStr`: JSON con `<` escapado, para que un
+  `</script>` no cierre el bloque.
+- Sin límite de pedidos (2 alertas). `/frases`, `/ideas` (GET y DELETE) y
+  `/pair` aceptaban adivinar llaves sin freno. Ahora tienen
+  `express-rate-limit`: 60 pedidos cada 15 min por IP. Como todo entra por
+  cloudflared en localhost, se puso `trust proxy` en `loopback`, así `req.ip`
+  es la IP real que agrega Cloudflare y no 127.0.0.1 para todos.
+  Las llaves se comparan con `timingSafeEqual` (`llaveValida`), que además
+  rechaza llaves que no sean texto (`?key=a&key=b`).
+- Workflow sin permisos (1 alerta). `deploy.yml` ahora pide solo
+  `contents: read` para el token de Actions.
+
+**Qué se probó.** `npm test` y un chequeo a mano de `jsStr` y `llaveValida`.
+
+**Qué no se probó.** El límite contra el túnel real: confirmar en el server
+que dos IPs distintas no comparten el contador (si `req.ip` diera 127.0.0.1,
+todos compartirían los 60 pedidos).
+
 ## 2026-12-02 — Video sin sonido ya no da sticker "con sonido" mudo
 
 **Qué se hizo.** Facu encontró que un video sin sonido salía como sticker con
