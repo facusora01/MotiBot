@@ -73,7 +73,7 @@ async function recuperarNombres(client, grupos) {
     const nombre = await nombreDelGrupo(client, g.group_id);
     if (nombre && !db.esNombreDeRelleno(g.group_id, nombre)) {
       db.renombrarGrupo(g.group_id, nombre);
-      console.log(`🏷️ Recuperé el nombre de ${g.group_id}: "${g.group_name}" → "${nombre}"`);
+      console.log(`🏷️ Recuperé el nombre de ${require("./log-privado").ocultarId(g.group_id)}: "${g.group_name}" → "${nombre}"`);
       recuperados++;
     }
   }

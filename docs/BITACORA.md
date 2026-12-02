@@ -1,5 +1,20 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Grupos viejos sin el teléfono del creador en los logs
+
+**Qué se hizo.** Después del deploy de #3 a #14, el log de arranque seguía
+mostrando teléfonos: los grupos viejos de WhatsApp tienen un id con el
+teléfono de quien los creó (`5491122334455-1600000000@g.us`) y
+`chatParaLog` escribía los grupos enteros. Ahora `ocultarId` tapa esa parte
+(`…4455-1600000000@g.us`); la marca de tiempo queda y alcanza para buscar el
+grupo en la base. Los grupos nuevos (`120363…@g.us`) siguen enteros.
+`ocultarIds` reconoce los ids de grupo y ya no corta un grupo nuevo en
+`…0001@g.us`. El log de "recuperé el nombre" de `panel.js` usa `ocultarId`.
+
+**Qué se probó.** `npm test`, con un caso nuevo que falla sin el arreglo.
+
+**Qué no se probó.** El log real en el servidor; se ve en el próximo arranque.
+Por dónde seguir: `pm2 flush motibot` una vez deployado.
 ## 2026-12-02 — Fuera `/mbot sync`
 
 **Qué se hizo.** Se borró `/mbot sync`: no estaba en `allKnown`, así que

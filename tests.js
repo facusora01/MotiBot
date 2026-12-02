@@ -1381,6 +1381,12 @@ function testsLogPrivado() {
     "ids sueltos dentro de un texto, tapados");
   chequear(l.chatParaLog("5491122334455@c.us", "Juan Pérez") === "…4455@c.us" && l.chatParaLog("1203@g.us", "Amigos") === "Amigos (1203@g.us)",
     "un chat privado va sin el nombre de la persona");
+  // Los grupos viejos llevan el teléfono de quien los creó: 549...-1600000000@g.us.
+  chequear(l.ocultarId("5491122334455-1600000000@g.us") === "…4455-1600000000@g.us" &&
+    l.chatParaLog("5491122334455-1600000000@g.us", "Familia") === "Familia (…4455-1600000000@g.us)" &&
+    l.ocultarIds("isAdmin=false en 5491122334455-1600000000@g.us y 120363000000000001@g.us") ===
+      "isAdmin=false en …4455-1600000000@g.us y 120363000000000001@g.us",
+    "en un grupo viejo se tapa el teléfono del creador; los nuevos van enteros");
   chequear(l.comandoParaLog("/mbot new La frase de alguien") === "/mbot new …" && l.comandoParaLog("/mbot list") === "/mbot list",
     "de un comando solo se loguean las dos primeras palabras");
 }
