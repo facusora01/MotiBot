@@ -56,6 +56,8 @@
 - Rotación de los logs de MotiBot en el server (2026-12-02): timer de systemd
   del usuario, 14 días (ver `docs/ai-admin/operacion.md`).
 - Borrado `/mbot sync` (2026-12-02): era código muerto.
+- Pedido de crédito en el README (2026-12-02): se agradece mencionar a
+  facusora01; la licencia sigue siendo MIT.
 
 ## En curso
 

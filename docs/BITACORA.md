@@ -299,6 +299,17 @@ Linux con el entorno vacío.
 **Qué no se probó.** El límite contra el túnel real: confirmar en el server
 que dos IPs distintas no comparten el contador (si `req.ip` diera 127.0.0.1,
 todos compartirían los 60 pedidos).
+## 2026-12-02 — Pedido de crédito en el README
+
+**Qué se hizo.** Sección "Licencia y crédito" al final del README: el proyecto
+es MIT y se agradece que quien lo use mencione "Basado en MotiBot, de
+facusora01". No cambia la licencia.
+
+**Decisión de Facu.** Pedir el crédito sin exigirlo. Se evaluó AGPL-3.0 con un
+término de atribución (sección 7b), que sí obliga, y se descartó para no
+frenar a quien lo quiera usar.
+
+**Qué se probó.** Nada que probar: solo texto.
 
 ## 2026-12-02 — Video sin sonido ya no da sticker "con sonido" mudo
 
