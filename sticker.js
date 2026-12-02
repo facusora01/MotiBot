@@ -57,14 +57,52 @@ const DEMUXER = {
 const AJUSTE =
   "scale=512:512:force_original_aspect_ratio=increase,crop=512:512,format=rgba";
 
+// ffmpeg parsea archivos de cualquiera con decodificadores escritos en C. Si
+// un archivo armado lograra explotarlo, que no encuentre nada: en el server
+// corre adentro de bwrap, sin red, sin el entorno del bot y viendo solo su
+// binario y la carpeta temporal de este sticker (ni el .env, ni la base, ni
+// la sesión de WhatsApp, ni ~/.ssh). Muere si muere el bot.
+const BWRAP = "/usr/bin/bwrap";
+const PRODUCCION = process.env.NODE_ENV === "production";
+// Que esté instalado no alcanza: si el sistema no deja crear namespaces sin
+// root (pasa en los runners de GitHub), bwrap falla. Se prueba una vez.
+const HAY_BWRAP = (() => {
+  if (!require("fs").existsSync(BWRAP)) return false;
+  try {
+    require("child_process").execFileSync(BWRAP, comandoFfmpeg(["-version"], os.tmpdir(), true)[1],
+      { stdio: "ignore", timeout: 10000, env: {} });
+    return true;
+  } catch { return false; }
+})();
+if (!HAY_BWRAP) {
+  console.warn(PRODUCCION
+    ? "🛑 [sticker] No está bwrap (apt install bubblewrap): no armo stickers sin sandbox."
+    : "⚠️ [sticker] Sin bwrap: ffmpeg corre sin sandbox (solo fuera de producción).");
+}
+
+// [programa, argumentos] para correr ffmpeg con args, que solo puede tocar dir.
+function comandoFfmpeg(args, dir, conBwrap = HAY_BWRAP) {
+  if (!conBwrap) return [FFMPEG, args];
+  return [BWRAP, [
+    "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
+    // /dev y /proc primero: la carpeta del sticker vive en /dev/shm, y un
+    // --dev posterior la taparía.
+    "--dev", "/dev", "--proc", "/proc",
+    "--ro-bind", FFMPEG, FFMPEG,
+    "--bind", dir, dir,
+    "--", FFMPEG, ...args,
+  ]];
+}
+
 // Devuelve el stderr: con nivel "info" ahí vienen los resultados de filtros
-// como volumedetect.
-function ffmpeg(args, nivel = "error") {
+// como volumedetect. dir: la única carpeta que ffmpeg puede ver.
+function ffmpeg(args, dir, nivel = "error") {
   return new Promise((resolve, reject) => {
-    execFile(FFMPEG, ["-hide_banner", "-loglevel", nivel, "-y", ...args],
-      // Sin el entorno del bot: ffmpeg parsea archivos de cualquiera, y si un
-      // archivo armado lo explota no tiene que encontrar las keys en el env.
-      // SystemRoot solo existe en Windows, donde ffmpeg lo necesita para arrancar.
+    if (!HAY_BWRAP && PRODUCCION) return reject(new Error("sin sandbox (falta bwrap)"));
+    const [programa, argv] = comandoFfmpeg(["-hide_banner", "-loglevel", nivel, "-y", ...args], dir);
+    execFile(programa, argv,
+      // Sin el entorno del bot, también sin bwrap. SystemRoot solo existe en
+      // Windows, donde ffmpeg lo necesita para arrancar.
       { timeout: TIMEOUT, maxBuffer: 1024 * 1024, windowsHide: true,
         env: process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {} },
       (err, _out, stderr) => err ? reject(new Error(String(stderr || err.message).trim().split("\n").pop())) : resolve(String(stderr)));
@@ -109,7 +147,7 @@ async function armarSticker(media, { sonido = false } = {}) {
         ? [...leer, "-t", String(seg), "-vf", `fps=${fps},${AJUSTE}`, "-an",
            "-c:v", "libwebp", "-q:v", String(q), "-compression_level", "4", "-loop", "0", "-f", "webp", out]
         : [...leer, "-frames:v", "1", "-vf", AJUSTE,
-           "-c:v", "libwebp", "-q:v", String(q), "-compression_level", "4", "-f", "webp", out]);
+           "-c:v", "libwebp", "-q:v", String(q), "-compression_level", "4", "-f", "webp", out], dir);
       webp = await fs.readFile(out);
       duracion = seg;
       if (webp.length <= (animado ? MAX_ANIMADO : MAX_ESTATICO)) break;
@@ -124,14 +162,14 @@ async function armarSticker(media, { sonido = false } = {}) {
         // Un video "sin sonido" muchas veces trae la pista igual, en silencio
         // (grabado muteado, o editado). Sin esto salía un sticker con sonido
         // que no suena. Sin pista, ffmpeg falla acá y cae al catch.
-        const info = await ffmpeg([...leer, "-t", String(duracion), "-vn", "-af", "volumedetect", "-f", "null", "-"], "info");
+        const info = await ffmpeg([...leer, "-t", String(duracion), "-vn", "-af", "volumedetect", "-f", "null", "-"], dir, "info");
         const pico = Number(info.match(/max_volume:\s*(-?[\d.]+|-inf) dB/)?.[1]?.replace("-inf", "-Infinity"));
         if (!(pico > SILENCIO_DB)) throw new Error("audio en silencio");
         // Como los audios de los stickers con sonido de Android: opus mono a
         // 48 kHz, perfil de voz, ~32 kbps, sin metadatos.
         // Mismo corte que la animación que entró (puede haberse acortado).
         await ffmpeg([...leer, "-t", String(duracion), "-vn", "-map_metadata", "-1", "-ac", "1", "-ar", "48000",
-          "-c:a", "libopus", "-application", "voip", "-b:a", "32k", "-avoid_negative_ts", "make_zero", "-f", "ogg", ogg]);
+          "-c:a", "libopus", "-application", "voip", "-b:a", "32k", "-avoid_negative_ts", "make_zero", "-f", "ogg", ogg], dir);
         const a = await fs.readFile(ogg);
         if (a.length > 200) audio = a.toString("base64"); // ogg vacío = sin pista de audio
       } catch { /* el video no tiene audio, o está en silencio */ }
@@ -238,4 +276,4 @@ async function armarDesde(fuente, d) {
   return r;
 }
 
-module.exports = { armarSticker, comandoSticker, ponerEnCola, esPedidoDeSticker, NOMBRE, USO };
+module.exports = { armarSticker, comandoFfmpeg, comandoSticker, ponerEnCola, esPedidoDeSticker, NOMBRE, USO };
