@@ -287,7 +287,7 @@ function esNombreDeRelleno(groupId, nombre) {
 // groupName null = no se pudo leer: un grupo ya registrado conserva el nombre
 // que tenía (antes se pisaba con el de relleno) y uno nuevo recibe el relleno.
 function addGroup(groupId, groupName) {
-  const token = crypto.randomBytes(8).toString('hex');
+  const token = nuevaLlave();
 
   const stmt = db.prepare(`
     INSERT INTO groups (group_id, group_name, active, web_token)
@@ -306,8 +306,23 @@ function renombrarGrupo(groupId, nombre) {
   return db.prepare(`UPDATE groups SET group_name = ? WHERE group_id = ?`).run(nombre, groupId).changes > 0;
 }
 
+// Llave del panel web: 128 bits. Las de 64 bits que ya existen siguen
+// valiendo hasta que se renueven.
+function nuevaLlave() {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+// Llave nueva para el panel: la anterior deja de abrir apenas se cambia.
+function rotateGroupToken(groupId) {
+  const token = nuevaLlave();
+  db.prepare(`UPDATE groups SET web_token = ? WHERE group_id = ?`).run(token, groupId);
+  return token;
+}
+
 function removeGroup(groupId) {
-  db.prepare(`UPDATE groups SET active = 0 WHERE group_id = ?`).run(groupId);
+  // La llave se renueva al irse: si el grupo vuelve con /mbot add, la vieja no
+  // revive (addGroup conserva la que hay, y esta no la tiene nadie).
+  db.prepare(`UPDATE groups SET active = 0, web_token = ? WHERE group_id = ?`).run(nuevaLlave(), groupId);
   db.prepare(`DELETE FROM group_live WHERE group_id = ?`).run(groupId);
   // Si el grupo vuelve, cada dueño decide de nuevo si comparte su key.
   db.prepare(`DELETE FROM llm_key_groups WHERE group_id = ?`).run(groupId);
@@ -1086,6 +1101,7 @@ module.exports = {
   getCustomPhrasesList,
   deleteMultiplePhrases,
   getGroupToken,
+  rotateGroupToken,
   activateCustomNow,
   setBirthday,
   getBirthdaysList,
