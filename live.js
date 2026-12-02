@@ -49,7 +49,7 @@ setInterval(() => {
 // live esté prendido: "@MotiBot phrase" pide una frase, no le pregunta al LLM.
 const PALABRAS_COMANDO = new Set([
   "help", "status", "time", "add", "remove", "lang", "use", "clock", "freq",
-  "list", "sync", "stop", "phrase", "frases", "live", "llm", "modelos",
+  "list", "sync", "stop", "phrase", "frases", "live", "llm", "modelos", "borrar",
   "new", "birthday", "idea", "ideas", "admin", "image", "imagen", "sticker",
   // Los mismos en inglés (ver comandos-en.js).
   ...require("./comandos-en").PALABRAS_EN,
@@ -1252,4 +1252,5 @@ module.exports = {
   comandoLlm,
   comandoLive,
   comandoModelos,
+  identidadesDe,
 };

@@ -1088,6 +1088,7 @@ async function runTests() {
     await testsSticker();
     await testsPanelWeb();
     testsLogPrivado();
+    await testsRetencion();
 
   } catch (err) {
     console.error("\n❌ FALLO GLOBAL:", err.message);
@@ -1306,4 +1307,95 @@ function testsLogPrivado() {
     "un chat privado va sin el nombre de la persona");
   chequear(l.comandoParaLog("/mbot new La frase de alguien") === "/mbot new …" && l.comandoParaLog("/mbot list") === "/mbot list",
     "de un comando solo se loguean las dos primeras palabras");
+}
+
+// Retención de chats dados de baja y /mbot borrar mis datos (ISO 27701).
+async function testsRetencion() {
+  console.log("\n--- Test: retención de bajas y borrado de datos personales ---");
+  const raw = new (require("better-sqlite3"))(process.env.MOTIBOT_DB);
+  const DIA = 24 * 60 * 60 * 1000;
+  const s = Date.now();
+  const [viejo, reciente, activo] = [`${s}1@g.us`, `${s}2@g.us`, `${s}3@g.us`];
+  for (const g of [viejo, reciente, activo]) db.addGroup(g, "Retención");
+  db.removeGroup(viejo);
+  db.removeGroup(reciente);
+  chequear(db.getGroup(viejo).inactive_since > 0, "dar de baja anota inactive_since");
+  raw.prepare(`UPDATE groups SET inactive_since = ? WHERE group_id = ?`).run(s - 91 * DIA, viejo);
+  raw.prepare(`UPDATE groups SET inactive_since = ? WHERE group_id = ?`).run(s - 10 * DIA, reciente);
+  db.setBirthday(viejo, "1@c.us", "X", 1, 1, null, "Y");
+  chequear(db.purgarBajasViejas(s) >= 1 && !db.getGroup(viejo) && db.getBirthdaysList(viejo).length === 0 &&
+    db.getGroup(reciente) && db.getGroup(activo)?.active === 1,
+    "la purga borra solo las bajas de más de 90 días (la de hace 10 días y la activa quedan)");
+  db.addGroup(reciente, null);
+  chequear(db.getGroup(reciente).active === 1 && db.getGroup(reciente).inactive_since === null, "volver con /mbot add limpia inactive_since");
+
+  // Una persona con datos en todos lados, y otra que no se tiene que tocar.
+  const tel = `54911${String(s).slice(-8)}`, lid = `77${String(s).slice(-10)}`, otro = `54922${String(s).slice(-8)}`;
+  const g = activo;
+  const sembrar = () => {
+    db.setBirthday(g, `${tel}@c.us`, "Yo", 2, 3, null, "Yo");
+    db.setBirthday(reciente, `${lid}@lid`, "Yo", 2, 3, null, "Yo");
+    db.setBirthday(g, `${otro}@c.us`, "Otro", 4, 5, null, "Otro");
+    const mia = db.addIdea(g, "Una idea mía de prueba", "Yo", `${tel}@c.us`);
+    const ajena = db.addIdea(g, "Una idea ajena de prueba", "Otro", `${otro}@c.us`);
+    db.aplicarVotosDePoll(g, "poll-ret", [{ ideaId: ajena, voterId: `${lid}@lid` }, { ideaId: mia, voterId: `${otro}@c.us` }]);
+    db.crearRecordatorio(g, tel, `${tel}@c.us`, "acordate", s + DIA, null);
+    db.crearRecordatorio(g, otro, `${otro}@c.us`, "acordate", s + DIA, null);
+    db.guardarMemoria("user", `lid:${lid}`, "gustos", "cafe", "sin azúcar");
+    db.guardarMemoria("user", otro, "gustos", "cafe", "con azúcar");
+    const k = db.guardarLlmKey(tel, lid, "Yo", "claude", "claude-haiku-5-5", "enc", "sk-…");
+    db.compartirLlmKey(k.id, g);
+    db.setGroupLive(g, -k.id, "Yo");
+    db.guardarLlmAgent(`lid:${lid}`, lid, "Yo", `hash-${s}`);
+    db.guardarLlmKey(otro, null, "Otro", "claude", "claude-haiku-5-5", "enc", "sk-…");
+    db.registrarChatPrivado(`${tel}@c.us`, "Yo");
+    return { mia, ajena };
+  };
+  const { mia } = sembrar();
+  const yo = { phone: tel, lid };
+
+  chequear(JSON.stringify(db.borrarDatosDePersona({ phone: "", lid: null })) === JSON.stringify(db.borrarDatosDePersona({})) &&
+    db.datosDePersona({ phone: "", lid: "" }).cumples === 0 && db.datosDePersona(yo).cumples === 2,
+    "con ids vacíos no se borra ni se cuenta nada");
+  const antes = db.datosDePersona(yo);
+  chequear(antes.cumples === 2 && antes.votos === 1 && antes.ideas === 1 && antes.recordatorios === 1 && antes.memoria === 1 &&
+    antes.keys === 1 && antes.llms === 1 && antes.chatPrivado === 1, "datosDePersona cuenta todo lo de la persona, por teléfono y por lid");
+
+  // Comando: en un grupo no hace nada; sin pedido, "confirmar" no borra.
+  const cliente = { getContactLidAndPhone: async () => [{ pn: `${tel}@c.us`, lid: `${lid}@lid` }] };
+  const privado = (body) => {
+    const m = { body, from: `${tel}@c.us`, fromMe: false, respuesta: "", getContact: async () => ({ number: tel }) };
+    m.reply = async (t) => { m.respuesta = String(t); };
+    return m;
+  };
+  const enGrupo = privado("/mbot borrar mis datos");
+  Object.assign(enGrupo, { from: g, author: `${tel}@c.us`, getChat: async () => ({ isGroup: true, participants: [] }) });
+  await handleCommand(enGrupo, cliente);
+  chequear(enGrupo.respuesta.includes("privado") && db.datosDePersona(yo).cumples === 2, "en un grupo solo contesta que va por privado");
+  let m = privado("/mbot borrar mis datos confirmar");
+  await handleCommand(m, cliente);
+  chequear(m.respuesta.includes("No tengo ningún pedido") && db.datosDePersona(yo).cumples === 2, "sin pedido previo, confirmar no borra nada");
+  m = privado("/mbot borrar mis datos");
+  await handleCommand(m, cliente);
+  chequear(m.respuesta.includes("confirmar") && m.respuesta.includes("2 cumpleaños") && db.datosDePersona(yo).cumples === 2,
+    "el pedido muestra el resumen y todavía no borra");
+  m = privado("/mbot borrar mis datos confirmar");
+  await handleCommand(m, cliente);
+  const despues = db.datosDePersona(yo);
+  const idea = db.getIdeasList(g).find((i) => i.id === Number(mia));
+  chequear(m.respuesta.includes("Listo") && Object.values(despues).every((n) => n === 0),
+    "con la confirmación se borra todo lo de la persona");
+  chequear(idea && idea.author === "Anónimo" && idea.author_id === null && idea.votes === 1, "su idea queda anónima, con los votos de otros");
+  chequear(!db.getGroupLive(g) && db.getLlmKeysDeGrupo(g).length === 0 && !db.getLlmAgentPorDueno(`lid:${lid}`) && !db.getGroup(`${tel}@c.us`),
+    "sus keys salen de los grupos, el live se apaga y su chat privado se borra");
+  const deOtro = db.datosDePersona({ phone: otro });
+  chequear(deOtro.cumples === 1 && deOtro.votos === 1 && deOtro.ideas === 1 && deOtro.recordatorios === 1 && deOtro.memoria === 1 && deOtro.keys === 1,
+    "los datos de otra persona quedan intactos");
+  m = privado("/mbot borrar mis datos confirmar");
+  await handleCommand(m, cliente);
+  chequear(m.respuesta.includes("No tengo ningún pedido"), "la confirmación no se puede reusar");
+
+  db.borrarDatosDePersona({ phone: otro });
+  for (const x of [g, reciente]) db.deleteGroupCompleto(x);
+  raw.close();
 }
