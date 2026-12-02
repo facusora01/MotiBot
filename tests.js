@@ -1074,6 +1074,16 @@ async function testsSticker() {
     const segundos = ultima >= 0 ? (Number(ogg.readBigUInt64LE(ultima + 6)) - ogg.readUInt16LE(ogg.indexOf("OpusHead") + 10)) / 48000 : 99;
     chequear(esWebp(s.webp) && ogg.toString("ascii", 0, 4) === "OggS" && segundos < 5,
       `video con audio → animado + audio ogg/opus de menos de 5 s (${segundos.toFixed(2)} s)`);
+    // La animación dura lo mismo que el audio: si no, se desfasan en cada
+    // vuelta. Suma de las duraciones de los cuadros (ANMF, 24 bits en ms).
+    const w = Buffer.from(s.webp, "base64");
+    let animMs = 0;
+    for (let i = 12; i + 8 <= w.length; ) {
+      const n = w.readUInt32LE(i + 4);
+      if (w.toString("ascii", i, i + 4) === "ANMF") animMs += w.readUIntLE(i + 8 + 12, 3);
+      i += 8 + n + (n % 2);
+    }
+    chequear(Math.abs(animMs / 1000 - segundos) < 0.1, `animación y audio duran lo mismo (${(animMs / 1000).toFixed(2)} s y ${segundos.toFixed(2)} s)`);
     const live = require("./live");
     chequear(live.preguntaDelMensaje({ fromMe: false, from: "1@g.us", author: "2@c.us", body: "@motibot sticker", type: "video", hasMedia: true }, (t) => /motibot/i.test(t)) === null,
       "\"@MotiBot sticker\" es comando, no pregunta para el LLM");

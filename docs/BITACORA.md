@@ -19,6 +19,9 @@ la página y manda el sticker con `options.extra = { stickerAudio }`.
 Android solo reproduce el audio si dura **menos de 5 s**: con 5 s justos
 mostraba "Couldn't play sticker sound". Se corta en 4,8 s, opus mono 48 kHz,
 perfil voz, 32 kbps (no se aisló si importó la duración o la codificación).
+La animación dura lo mismo que el audio (4,8 s, o lo que haya quedado si se
+acortó para entrar en 500 KB): con la animación a 6 s se desfasaban en cada
+vuelta. El test lo chequea.
 `duration` va como número.
 
 **Otros arreglos en el camino.**
