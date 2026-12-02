@@ -62,7 +62,11 @@ const AJUSTE =
 function ffmpeg(args, nivel = "error") {
   return new Promise((resolve, reject) => {
     execFile(FFMPEG, ["-hide_banner", "-loglevel", nivel, "-y", ...args],
-      { timeout: TIMEOUT, maxBuffer: 1024 * 1024, windowsHide: true },
+      // Sin el entorno del bot: ffmpeg parsea archivos de cualquiera, y si un
+      // archivo armado lo explota no tiene que encontrar las keys en el env.
+      // SystemRoot solo existe en Windows, donde ffmpeg lo necesita para arrancar.
+      { timeout: TIMEOUT, maxBuffer: 1024 * 1024, windowsHide: true,
+        env: process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {} },
       (err, _out, stderr) => err ? reject(new Error(String(stderr || err.message).trim().split("\n").pop())) : resolve(String(stderr)));
   });
 }
