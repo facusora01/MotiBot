@@ -27,6 +27,7 @@ const llm = require("./llm");
 const { traducirComando } = require("./comandos-en");
 const { taparKeys } = require("./llm-api");
 const archivos = require("./archivos");
+const sticker = require("./sticker");
 
 const HORA_ENVIO = process.env.HORA_ENVIO || "08:00";
 
@@ -642,6 +643,32 @@ async function atenderImagen(message) {
   }
 }
 
+// /mbot sticker: como /mbot image, sin el timeout de los comandos (bajar el
+// archivo y convertirlo tarda). Solo en grupos adoptados.
+async function atenderSticker(message) {
+  const msgId = message.id?._serialized || message.id?.id;
+  if (yaProcesado(msgId)) return;
+
+  try {
+    const grupo = db.getGroup(message.fromMe ? message.to : message.from);
+    if (!grupo || !grupo.active) return;
+    const r = await sticker.comandoSticker(message);
+    if (r.webp) {
+      const media = new MessageMedia("image/webp", r.webp, "motibot.webp");
+      await conTimeout(message.reply(media, undefined, {
+        sendMediaAsSticker: true, stickerName: sticker.NOMBRE, stickerAuthor: sticker.NOMBRE,
+      }), 60000, "sticker");
+    }
+    if (r.audio) {
+      const audio = new MessageMedia("audio/ogg; codecs=opus", r.audio, "motibot.ogg");
+      await conTimeout(message.reply(audio, undefined, { sendAudioAsVoice: true }), 60000, "audio del sticker");
+    }
+    if (r.texto) await conTimeout(message.reply(r.texto), REPLY_TIMEOUT, "respuesta de sticker");
+  } catch (error) {
+    console.error("❌ Error atendiendo /mbot sticker:", error.message);
+  }
+}
+
 async function processMessage(message) {
   if (message.timestamp && message.timestamp < ARRANQUE_TS) return;
 
@@ -683,6 +710,9 @@ async function processMessage(message) {
   if (message.body) message.body = traducirComando(message.body);
 
   if (live.esPedidoDeImagen(message)) return atenderImagen(message);
+  if (sticker.esPedidoDeSticker(message) && String(message.fromMe ? message.to : message.from).endsWith("@g.us")) {
+    return atenderSticker(message);
+  }
 
   const body = message.body?.trim() || "";
 
