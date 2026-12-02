@@ -529,6 +529,14 @@ client.on("ready", async () => {
       } catch (err) {
         console.error("⚠️ Error purgando el historial de charlas:", err.message);
       }
+      // Chats dados de baja hace más de 90 días: se borran enteros. Al log va
+      // solo la cantidad, nada que identifique a los chats.
+      try {
+        const n = db.purgarBajasViejas(Date.now());
+        if (n) console.log(`🧹 Chats dados de baja hace más de ${db.RETENCION_BAJAS_DIAS} días borrados: ${n}`);
+      } catch (err) {
+        console.error("⚠️ Error purgando chats dados de baja:", err.message);
+      }
     }
   } catch (err) {
     console.error("⚠️ Error en tick del scheduler (se omite, no se cae el bot):", err.message);
@@ -806,7 +814,7 @@ async function processMessage(message) {
     // handleCommand vuelve a filtrar con la lista fina; acá solo evitamos
     // resolver el contacto (que puede pegarle a la página) para los mensajes
     // que seguro no son para nosotros.
-    const PRIVADOS_OK = ["/mbot phrase", "/mbot stop", "/mbot help", "/mbot frases", "/mbot llm", "/mbot modelos"];
+    const PRIVADOS_OK = ["/mbot phrase", "/mbot stop", "/mbot help", "/mbot frases", "/mbot llm", "/mbot modelos", "/mbot borrar"];
     const okEnPrivado = PRIVADOS_OK.some((c) => lowerBody === c || lowerBody.startsWith(c + " "));
     if (!esGrupo && !okEnPrivado && !(await esSuperAdmin(message))) return;
 

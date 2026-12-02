@@ -1,5 +1,34 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Retención y "borrar mis datos"
+
+**Qué se hizo.**
+
+- `groups.inactive_since` (epoch ms): `removeGroup` la anota (sin reiniciarla
+  si ya estaba) y volver con `/mbot add` la limpia. `purgarBajasViejas` corre
+  en el bloque de las 04:00 y borra con `deleteGroupCompleto` los chats dados
+  de baja hace más de 90 días (`RETENCION_BAJAS_DIAS`). Los que ya estaban de
+  baja empiezan a contar desde el deploy: no se borra nada de golpe.
+- `/mbot borrar mis datos`, solo por privado. Primero muestra qué se va a
+  borrar; con `/mbot borrar mis datos confirmar` dentro de 10 minutos borra,
+  en una transacción, todo lo de la persona (por teléfono o lid, ids exactos):
+  cumpleaños, votos, recordatorios, memoria personal, keys y LLMs (y el live
+  que atendían) y su chat privado. Sus ideas quedan anónimas, porque son de la
+  colección del grupo. `custom_phrases.added_by` queda: es solo un nombre, sin
+  id. `live_history` se borra sola a las 24 h.
+
+**Decisiones de Facu.** 90 días. El comando por privado y con confirmación.
+
+**Qué se probó.** `npm test` con 13 casos nuevos: la purga borra solo las
+bajas viejas, ids vacíos no borran nada, el flujo con y sin confirmación, la
+confirmación no se reusa, las ideas quedan anónimas y los datos de otra
+persona quedan intactos.
+
+**Qué no se probó.** Contra la base real del server.
+
+**A tener en cuenta.** Los backups de cada deploy (`~/backups/motibot`, los
+10 últimos) guardan los datos borrados hasta que rotan.
+
 ## 2026-12-02 — Identidad y permisos
 
 **Qué se hizo.**

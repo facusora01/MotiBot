@@ -46,6 +46,10 @@
   custom usa `esSuperAdmin` (antes, desde un @lid, no reconocía al super
   admin). `/admin say` rechaza textos que empiezan con `/`. El caché de
   `isAdmin` se borra cuando cambian los admins de un grupo.
+- Retención (2026-12-02): un chat dado de baja se borra entero a los 90 días
+  (cron de las 04:00). `/mbot borrar mis datos`, por privado y con
+  confirmación, borra lo de una persona en todos los chats y anonimiza sus
+  ideas.
 
 ## En curso
 

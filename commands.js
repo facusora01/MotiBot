@@ -116,6 +116,7 @@ Acá tenés todo lo que puedo hacer por vos y tu equipo:
 ▸ \`/mbot time\` — ⏳ Cuenta regresiva para activación de librería custom
 ▸ \`/mbot status\` — Ver reporte detallado de configuración
 ▸ \`/mbot help\` — Ver este menú de nuevo
+▸ \`/mbot borrar mis datos\` — Borrar todo lo tuyo que guardé (por privado)
 
 _💡 Tip: en vez de \`/mbot\` también podés arrobarme: \`@MotiBot phrase\`, \`@MotiBot help\`, etc._
 `.trim();
@@ -601,7 +602,7 @@ async function handlePrivateCommand(message) {
 
 // Comandos que una persona cualquiera puede usar en el privado del bot. El
 // resto se sigue ignorando en silencio: el privado no es una consola.
-const PRIVADO_PREFIJOS = ["/mbot help", "/mbot phrase", "/mbot frases", "/mbot llm", "/mbot modelos", "/mbot models"];
+const PRIVADO_PREFIJOS = ["/mbot help", "/mbot phrase", "/mbot frases", "/mbot llm", "/mbot modelos", "/mbot models", "/mbot borrar"];
 
 function empiezaConAlguno(lowerBody, prefijos) {
   return prefijos.some((c) => lowerBody === c || lowerBody.startsWith(c + " "));
@@ -638,7 +639,69 @@ Acá podés tener lo tuyo, sin molestar a ningún grupo:
 ▸ \`/mbot llm remove\` — Darlo de baja
 ▸ \`/mbot llm api\` — Tu key de Claude: cargarla, verla o borrarla
 ▸ \`/mbot modelos\` — Elegir el modelo de tu key de Claude
+
+*🗑️ Tus datos:*
+▸ \`/mbot borrar mis datos\` — Borrar todo lo tuyo que guardé (te pido confirmación)
 `.trim();
+
+// ─── /mbot borrar mis datos ───────────────────────────────────────────────────
+// Borrado irreversible de todo lo de una persona, en dos pasos: primero el
+// resumen, después la confirmación dentro de BORRADO_VENCE_MS. Solo por
+// privado: en un grupo el pedido lo vería todo el mundo. El pedido pendiente se
+// guarda en memoria con los ids que vio la persona en el resumen, así lo que se
+// borra es exactamente lo que se le mostró.
+const BORRADO_VENCE_MS = 10 * 60 * 1000;
+const borradosPendientes = new Map(); // chat privado → { ids, vence }
+
+const NOMBRES_DATOS = {
+  cumples: "cumpleaños", votos: "votos de ideas", ideas: "ideas propuestas (quedan como de *Anónimo*)",
+  recordatorios: "recordatorios", memoria: "cosas en tu memoria personal", keys: "keys de IA",
+  llms: "LLMs propios", chatPrivado: "chat privado registrado",
+};
+
+function listarDatos(datos) {
+  return Object.keys(NOMBRES_DATOS).filter((k) => datos[k] > 0).map((k) => `▸ ${datos[k]} ${NOMBRES_DATOS[k]}`);
+}
+
+async function borrarMisDatos(message, client, resto) {
+  const USO = "❓ Usá `/mbot borrar mis datos`.";
+  if (resto !== "mis datos" && resto !== "mis datos confirmar") return message.reply(USO);
+  if (!esChatPrivado(message)) {
+    return message.reply("🔒 Esto va por privado: escribime `/mbot borrar mis datos` en un chat conmigo.");
+  }
+
+  const chatId = message.fromMe ? message.to : message.from;
+  const ahora = Date.now();
+  for (const [k, v] of borradosPendientes) if (v.vence <= ahora) borradosPendientes.delete(k);
+
+  if (resto === "mis datos confirmar") {
+    const pendiente = borradosPendientes.get(chatId);
+    if (!pendiente) {
+      return message.reply("⏳ No tengo ningún pedido de borrado tuyo vigente. Empezá de nuevo con `/mbot borrar mis datos`.");
+    }
+    borradosPendientes.delete(chatId);
+    const hecho = db.borrarDatosDePersona(pendiente.ids);
+    for (const id of hecho.llmIds) require("./llm").expulsar(id);
+    const lineas = listarDatos(hecho);
+    console.log(`🗑️ Datos de una persona borrados a pedido (${lineas.length} tipos).`);
+    return message.reply(
+      lineas.length
+        ? `🗑️ *Listo, borré todo lo tuyo:*\n\n${lineas.join("\n")}`
+        : "🤷 No quedaba nada tuyo para borrar."
+    );
+  }
+
+  const ids = await live.identidadesDe(client, message);
+  if (!ids.phone && !ids.lid) return message.reply("⚠️ No pude identificar tu número. Probá de nuevo en un rato.");
+  const lineas = listarDatos(db.datosDePersona(ids));
+  if (!lineas.length) return message.reply("🤷 No tengo nada tuyo guardado.");
+
+  borradosPendientes.set(chatId, { ids: { phone: ids.phone, lid: ids.lid }, vence: ahora + BORRADO_VENCE_MS });
+  return message.reply(
+    `🗑️ *Esto es lo que tengo tuyo:*\n\n${lineas.join("\n")}\n\n` +
+    "⚠️ *No se puede deshacer.* Si estás seguro, mandá `/mbot borrar mis datos confirmar` en los próximos 10 minutos."
+  );
+}
 
 // ─── HANDLER PRINCIPAL ────────────────────────────────────────────────────────
 async function handleCommand(message, client) {
@@ -701,6 +764,8 @@ async function handleCommand(message, client) {
       "/mbot help", "/mbot add", "/mbot remove", "/mbot stop", "/mbot sync",
       // El LLM en vivo no es parte de lo motivacional: se prende aparte.
       "/mbot live", "/mbot llm",
+      // Pedir el borrado de los datos propios no puede depender de las frases.
+      "/mbot borrar",
     ];
     if (!esChatPrivado(message) && !db.isPhrasesEnabled(groupId) &&
         !empiezaConAlguno(lowerBody, FRASES_OFF_OK)) {
@@ -1050,6 +1115,7 @@ async function handleCommand(message, client) {
       if (parts.length > 3) return message.reply("❓ Usá `/mbot live`, `/mbot live off` o `/mbot live reset`.");
       return live.comandoLive(message, client, arg);
     }
+    if (subcommand === "borrar") return borrarMisDatos(message, client, parts.slice(2).join(" ").toLowerCase());
 
     const UNKNOWN_MSG = `❓ ¡Epa! Ese comando no lo tengo en mi memoria. Usá \`/mbot help\` para ver mi manual de instrucciones.`;
 
