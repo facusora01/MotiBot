@@ -412,29 +412,6 @@ client.on("ready", async () => {
 
   console.log("🤖 Bot listo y conectado a WhatsApp!\n");
 
-  // Diagnóstico de stickers con sonido: cómo arma WhatsApp Web el mensaje con
-  // stickerAudio. Busca en los scripts de la página y loguea el código de
-  // alrededor (código de WhatsApp, nada de mensajes).
-  setTimeout(() => client.pupPage.evaluate(async () => {
-    const urls = performance.getEntriesByType("resource").map((e) => e.name).filter((u) => /\.js(\?|$)/.test(u));
-    const out = [];
-    for (const u of [...new Set(urls)]) {
-      try {
-        const src = await (await fetch(u)).text();
-        // Los módulos de stickers con sonido enteros, y dónde se arma el
-        // audioMessage del sticker al mandarlo.
-        for (const marca of ["audioMessage:c(i.stickerAudio", "WAWebStickersParseStickerAudio\",["]) {
-          const i = src.indexOf(marca);
-          if (i >= 0) out.push(`${marca}: ${src.slice(i, i + 2000).replace(/\s+/g, " ")}`);
-        }
-      } catch { /* no se pudo */ }
-    }
-    return out;
-  }).then((out) => {
-    console.log(`🔎 stickerAudio en WA Web: ${out.length} apariciones`);
-    for (const o of out) console.log(`🔎 ${o}`);
-  }).catch((e) => console.log("🔎 no pude buscar stickerAudio:", e.message)), 30000);
-
   necesitaAuth = false;
   estuvoReady = true;
   autenticadoTs = 0;
@@ -735,16 +712,13 @@ async function atenderSticker(message) {
       else if (r.audio) {
         try {
           extra = { stickerAudio: await conTimeout(subirAudio(r.audio), 60000, "subida del audio") };
-          console.log(`   ↳ audio subido: ${sticker.resumenAudio(extra.stickerAudio)}`);
-          console.log(`   ↳ bajada del audio subido: ${await sticker.probarAudio(client.pupPage, extra.stickerAudio)}`);
         } catch (e) {
           console.error("❌ No pude subir el audio del sticker:", e.message);
         }
       }
-      const mandar = (extra) => conTimeout(message.reply(new MessageMedia("image/webp", r.webp, "motibot.webp"), undefined, {
+      await conTimeout(message.reply(new MessageMedia("image/webp", r.webp, "motibot.webp"), undefined, {
         sendMediaAsSticker: true, stickerName: sticker.NOMBRE, stickerAuthor: sticker.NOMBRE, extra,
       }), 60000, "sticker");
-      await mandar(extra);
     }
     if (r.texto) await conTimeout(message.reply(r.texto), REPLY_TIMEOUT, "respuesta de sticker");
   } catch (error) {
@@ -767,13 +741,6 @@ async function processMessage(message) {
 
   // Una imagen que mandó el bot vuelve por acá con su id completo: se
   // registra para poder borrarla con /mbot image delete.
-  // Diagnóstico de stickers con sonido: qué quedó en el sticker que mandó el
-  // bot (nombres de campos, sin valores).
-  if (message.fromMe && message.type === "sticker" && message._data?.stickerAudio) {
-    const sa = message._data.stickerAudio;
-    console.log(`   ↳ sticker enviado, stickerAudio: ${Object.keys(sa).map((k) => `${k}:${sa[k] == null || sa[k] === "" ? "VACÍO" : typeof sa[k]}`).join(",")}`);
-  }
-
   if (message.fromMe && message.type === "image" && live.esRespuestaLLM(live.textoDeMensaje(message))) {
     live.registrarImagenEnviada(message, message.to);
     return;
