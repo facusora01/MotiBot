@@ -57,6 +57,8 @@
 - Rotación de los logs de MotiBot en el server (2026-12-02): timer de systemd
   del usuario, 14 días (ver `docs/ai-admin/operacion.md`).
 - Borrado `/mbot sync` (2026-12-02): era código muerto.
+- Grupos viejos sin el teléfono del creador en los logs (2026-12-02):
+  `…4455-1600000000@g.us`; los grupos nuevos van enteros.
 - Pedido de crédito en el README (2026-12-02): se agradece mencionar a
   facusora01; la licencia sigue siendo MIT.
 
@@ -69,8 +71,8 @@
 - **Baja — tope de memoria para ffmpeg.** Hoy lo acotan la cola (de a uno)
   y el timeout de 60 s. Agregarlo si el server muestra presión de memoria;
   ojo, `prlimit --as` puede romper ffmpeg por la memoria virtual de los hilos.
-- **Media — vaciar los logs viejos una vez.** Después del deploy de #10
-  (logs sin datos personales): `pm2 flush motibot`. Los logs actuales guardan
+- **Media — vaciar los logs viejos una vez.** Después del deploy del arreglo de
+  grupos viejos (logs sin datos personales): `pm2 flush motibot`. Los logs actuales guardan
   teléfonos y textos de antes; se pierde su historial.
 - **Baja — CSP estricta en los paneles.** Hoy la CSP es solo
   `frame-ancestors 'none'`; los paneles usan scripts y handlers inline.
