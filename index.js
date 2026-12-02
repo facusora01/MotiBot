@@ -421,9 +421,18 @@ client.on("ready", async () => {
     for (const u of [...new Set(urls)]) {
       try {
         const src = await (await fetch(u)).text();
+        // Los módulos de stickers con sonido enteros, y dónde se arma el
+        // audioMessage del sticker al mandarlo.
+        for (const mod of ['__d("WAWebSoundStickerUtils"', '__d("WAWebSoundStickerGating"']) {
+          const i = src.indexOf(mod);
+          if (i >= 0) out.push(`${mod}: ${src.slice(i, i + 3000).replace(/\s+/g, " ")}`);
+        }
         let i = -1;
-        while ((i = src.indexOf("stickerAudio", i + 1)) >= 0 && out.length < 40) {
-          out.push(`${u.split("/").pop().slice(0, 30)}@${i}: ${src.slice(Math.max(0, i - 150), i + 250).replace(/\s+/g, " ")}`);
+        while ((i = src.indexOf("stickerAudio", i + 1)) >= 0 && out.length < 60) {
+          const ctx = src.slice(Math.max(0, i - 400), i + 400);
+          if (/audioMessage|AudioMessage|encode|seconds/.test(ctx) && !/RecentSticker|FavoriteSticker|FavStickers/.test(ctx)) {
+            out.push(`${u.split("/").pop().slice(0, 30)}@${i}: ${ctx.replace(/\s+/g, " ")}`);
+          }
         }
       } catch { /* no se pudo */ }
     }
