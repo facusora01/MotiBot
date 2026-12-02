@@ -1241,6 +1241,13 @@ async function testsSticker() {
     chequear(orden.join() === "1,2,3" && hechos.map((h) => h.n).join() === "1,2,3" &&
       JSON.stringify(avisos) === JSON.stringify([[2, 1, true], [3, 2, true]]),
       "cola de stickers: de a uno, en orden, y avisa la posición al que espera");
+    // El tiempo prometido suma según el tipo de cada uno: un video adelante
+    // pesa mucho más que una foto.
+    const esperas = [];
+    await Promise.all([true, false, true].map((animado) =>
+      sticker.ponerEnCola(tarea(0), (pos, ms) => esperas.push(ms), animado)));
+    chequear(esperas.length === 2 && esperas[0] > 40000 && esperas[0] < 60000 && esperas[1] - esperas[0] > 40000,
+      "cola de stickers: estima el tiempo por tipo (foto o video)");
     let rechazado = false;
     try { await sticker.armarSticker({ mimetype: "application/x-mpegurl", data: png }); } catch { rechazado = true; }
     chequear(rechazado, "formato fuera de la lista no llega a ffmpeg");

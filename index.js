@@ -710,28 +710,31 @@ async function atenderSticker(message) {
       console.log("   ↳ grupo no adoptado");
       return conTimeout(message.reply("❌ ¡Todavía no me adoptaron en este equipo!\nAlguien con permisos tiene que usar `/mbot add`."), REPLY_TIMEOUT, "respuesta de sticker");
     }
+    const inicio = Date.now();
     const r = await sticker.comandoSticker(message, {
       avisar: (texto) => conTimeout(message.reply(texto), REPLY_TIMEOUT, "aviso de la cola").catch(() => {}),
-    });
-    console.log(`   ↳ ${r.webp ? `sticker ${r.animado ? "animado" : "estático"}${r.audio ? " + audio" : ""}${r.stickerAudio ? " + audio original" : ""}` : "sin sticker"}${r.texto ? ` / ${r.texto.split("\n")[0]}` : ""}`);
-    if (r.webp) {
-      // Sticker con sonido: el audio no va adentro del WebP sino como un
-      // adjunto aparte del mismo mensaje (campo stickerAudio, igual que los
-      // que arma WhatsApp en Android). Se sube primero y se manda el sticker
-      // con ese campo. Si falla, sale el sticker mudo.
-      let extra;
-      if (r.stickerAudio) extra = { stickerAudio: r.stickerAudio };
-      else if (r.audio) {
-        try {
-          extra = { stickerAudio: await conTimeout(subirAudio(r.audio), 60000, "subida del audio") };
-        } catch (e) {
-          console.error("❌ No pude subir el audio del sticker:", e.message);
+      // Corre en el turno de la cola (ver sticker.js). Un fallo al mandar se
+      // loguea y no se reintenta: un timeout puede haberlo mandado igual.
+      enviar: async (r) => {
+        // Sticker con sonido: el audio no va adentro del WebP sino como un
+        // adjunto aparte del mismo mensaje (campo stickerAudio, igual que los
+        // que arma WhatsApp en Android). Se sube primero y se manda el sticker
+        // con ese campo. Si falla, sale el sticker mudo.
+        let extra;
+        if (r.stickerAudio) extra = { stickerAudio: r.stickerAudio };
+        else if (r.audio) {
+          try {
+            extra = { stickerAudio: await conTimeout(subirAudio(r.audio), 60000, "subida del audio") };
+          } catch (e) {
+            console.error("❌ No pude subir el audio del sticker:", e.message);
+          }
         }
-      }
-      await conTimeout(message.reply(new MessageMedia("image/webp", r.webp, "motibot.webp"), undefined, {
-        sendMediaAsSticker: true, stickerName: sticker.NOMBRE, stickerAuthor: sticker.NOMBRE, extra,
-      }), 60000, "sticker");
-    }
+        await conTimeout(message.reply(new MessageMedia("image/webp", r.webp, "motibot.webp"), undefined, {
+          sendMediaAsSticker: true, stickerName: sticker.NOMBRE, stickerAuthor: sticker.NOMBRE, extra,
+        }), 60000, "sticker").catch((e) => console.error("❌ No pude mandar el sticker:", e.message));
+      },
+    });
+    console.log(`   ↳ ${r.webp ? `sticker ${r.animado ? "animado" : "estático"}${r.audio ? " + audio" : ""}${r.stickerAudio ? " + audio original" : ""}` : "sin sticker"}${r.texto ? ` / ${r.texto.split("\n")[0]}` : ""} (${Math.round((Date.now() - inicio) / 1000)} s)`);
     if (r.texto) await conTimeout(message.reply(r.texto), REPLY_TIMEOUT, "respuesta de sticker");
   } catch (error) {
     console.error("❌ Error atendiendo /mbot sticker:", error.message);
