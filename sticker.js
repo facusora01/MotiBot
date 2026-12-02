@@ -3,11 +3,10 @@
 // convierte a WebP 512x512 con fondo transparente; como sale ya en WebP,
 // whatsapp-web.js lo manda tal cual y solo le agrega el nombre "Motibot".
 //
-// Tres tipos:
-//   imagen        → sticker estático
-//   video o GIF   → sticker animado
-//   ... + "sound" → sticker animado y, atrás, el audio como nota de voz
-//                   (WhatsApp no tiene stickers con sonido).
+// Un solo comando, el tipo sale del archivo:
+//   imagen            → sticker estático
+//   video o GIF mudo  → sticker animado
+//   video con audio   → sticker animado y, atrás, el audio como nota de voz
 const fs = require("fs").promises;
 const os = require("os");
 const path = require("path");
@@ -125,8 +124,7 @@ const USO =
   "🖼️ *Stickers*\n\n" +
   "Mandá una foto, video o GIF con `/mbot sticker` de epígrafe, o respondé uno con `/mbot sticker`.\n\n" +
   "▸ Foto → sticker\n" +
-  "▸ Video o GIF → sticker animado\n" +
-  "▸ `/mbot sticker sound` → animado, y te mando el audio atrás";
+  "▸ Video o GIF → sticker animado (con su audio, si tiene)";
 
 function esPedidoDeSticker(message) {
   return /^\/mbot\s+sticker(\s|$)/i.test(String(message.body || "").trim());
@@ -142,8 +140,7 @@ const MAX_EN_CURSO = 1;
 
 // Devuelve { texto } o { webp, audio? }. Lo manda index.js.
 async function comandoSticker(message) {
-  const arg = String(message.body || "").trim().split(/\s+/)[2]?.toLowerCase() || "";
-  if (arg && arg !== "sound" && arg !== "sonido") return { texto: USO };
+  if (String(message.body || "").trim().split(/\s+/).length > 2) return { texto: USO };
 
   let fuente = message.hasMedia ? message : null;
   if (!fuente && message.hasQuotedMsg) {
@@ -154,6 +151,12 @@ async function comandoSticker(message) {
   }
   if (!fuente) return { texto: USO };
 
+  // Qué tipo de mensaje es (sin contenido): para ver cómo arma WhatsApp los
+  // stickers con sonido que manda la gente.
+  const d = fuente._data || {};
+  console.log(`   ↳ fuente: type=${fuente.type} mimetype=${d.mimetype} size=${d.size} ` +
+    Object.keys(d).filter((k) => d[k] === true).join(","));
+
   if (enCurso >= MAX_EN_CURSO || os.freemem() < MIN_LIBRE) return { texto: "⏳ Estoy armando otros stickers, probá en un ratito." };
   enCurso++;
   try {
@@ -161,12 +164,9 @@ async function comandoSticker(message) {
     // La bajada de archivos.js: la de la librería falla con algunos videos.
     const media = await require("./archivos").bajar(fuente);
     if (!media) return { texto: "❌ No pude bajar ese archivo. Probá mandarlo de nuevo." };
+    console.log(`   ↳ bajado: ${media.mimetype}, cabecera ${Buffer.from(media.data.slice(0, 24), "base64").toString("hex")}`);
     if (!DEMUXER[tipoBase(media.mimetype)]) return { texto: "❌ Solo puedo hacer stickers de fotos, videos y GIFs." };
-    const r = await armarSticker(media, { sonido: Boolean(arg) });
-    if (arg && !r.audio) {
-      r.texto = r.animado ? "🔇 Ese video no tiene audio, va solo el sticker." : "🔇 Una foto no tiene sonido, va el sticker solo.";
-    }
-    return r;
+    return await armarSticker(media, { sonido: true });
   } catch (e) {
     console.error("❌ Error armando sticker:", e.message);
     return { texto: "❌ No pude armar ese sticker. Probá con otro archivo." };
