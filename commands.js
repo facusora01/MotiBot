@@ -108,8 +108,7 @@ Acá tenés todo lo que puedo hacer por vos y tu equipo:
 ▸ \`/mbot image delete\` — Borrar una, respondiéndola (admins)
 
 *🖼️ Stickers:*
-▸ \`/mbot sticker\` — Sticker de una foto, video o GIF (epígrafe o respondiéndolo)
-▸ \`/mbot sticker sound\` — Sticker animado con su audio atrás
+▸ \`/mbot sticker\` — Sticker de una foto, video o GIF, con su audio si tiene (epígrafe o respondiéndolo)
 
 *💡 Información y Ansiedad:*
 ▸ \`/mbot time\` — ⏳ Cuenta regresiva para activación de librería custom
