@@ -5,6 +5,10 @@ on:
     branches:
       - main
 
+# El token de Actions solo necesita leer el repo para el checkout.
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest

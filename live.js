@@ -13,6 +13,7 @@
 // sin poder empezar con "/" ni "@" y con la firma del modelo al final (ver
 // llm-protocol.js).
 const db = require("./database");
+const { ocultarId } = require("./log-privado");
 const llm = require("./llm");
 const llmApi = require("./llm-api");
 const P = require("./llm-protocol");
@@ -46,11 +47,12 @@ setInterval(() => {
 
 // Después de "@MotiBot", estas palabras siguen siendo comandos aunque el modo
 // live esté prendido: "@MotiBot phrase" pide una frase, no le pregunta al LLM.
+const { pareceCharla } = require("./comandos-en");
 const PALABRAS_COMANDO = new Set([
   "help", "status", "time", "add", "remove", "lang", "use", "clock", "freq",
-  "list", "sync", "stop", "phrase", "frases", "live", "llm", "modelos",
+  "list", "stop", "phrase", "frases", "live", "llm", "modelos", "borrar",
   "new", "birthday", "idea", "ideas", "admin", "image", "imagen", "sticker",
-  // Los mismos en inglés (ver comandos-en.js).
+  // Los alias del otro idioma (ver comandos-en.js).
   ...require("./comandos-en").PALABRAS_EN,
 ]);
 
@@ -178,7 +180,7 @@ function preguntaDelMensaje(message, esIdDelBot) {
     const resto = (arroba && esIdDelBot(arroba[1]) ? arroba[2] : body).trim();
     // "@MotiBot help" o "@MotiBot /algo" por privado siguen siendo comandos.
     if (!resto || resto.startsWith("/")) return null;
-    if (arroba && PALABRAS_COMANDO.has(resto.split(/\s+/)[0].toLowerCase())) return null;
+    if (arroba && PALABRAS_COMANDO.has(resto.split(/\s+/)[0].toLowerCase()) && !pareceCharla(resto)) return null;
     const q = message.hasQuotedMsg ? message._data?.quotedMsg : null;
     const citado = q && (!q.type || q.type === "chat") && esRespuestaLLM(q.body) ? textoDeRespuesta(q.body) : null;
     return { pregunta: resto, citado, archivo };
@@ -191,7 +193,7 @@ function preguntaDelMensaje(message, esIdDelBot) {
     // "@MotiBot" solo, con un archivo, es "mirá esto".
     if (!resto && archivo) resto = "(Mirá este archivo.)";
     if (!resto || resto.startsWith("/")) return null;
-    if (PALABRAS_COMANDO.has(resto.split(/\s+/)[0].toLowerCase())) return null;
+    if (PALABRAS_COMANDO.has(resto.split(/\s+/)[0].toLowerCase()) && !pareceCharla(resto)) return null;
     return estaActivo(groupId) ? { pregunta: resto, citado: null, archivo } : null;
   };
 
@@ -293,9 +295,11 @@ async function responder(message, client, { pregunta, citado, archivo = false })
   gruposPensando.add(groupId);
   try {
     const conTools = info.kind === "api";
+    const ids = conTools ? await identidadesDe(client, message) : null;
 
     // Los archivos de esta pregunta (solo con keys): el del mensaje, el del
-    // mensaje que cita y los que la misma persona mandó recién por separado.
+    // mensaje que cita (en grupos, solo si es de quien pregunta: lo decide
+    // tools.js) y los que la misma persona mandó recién por separado.
     // WhatsApp manda varios archivos como mensajes sueltos: si la pregunta
     // trae uno, se espera un toque a que lleguen los demás.
     const conArchivos = [];
@@ -307,7 +311,7 @@ async function responder(message, client, { pregunta, citado, archivo = false })
       if (message.hasQuotedMsg) {
         try {
           const q = await message.getQuotedMessage();
-          if (archivos.esArchivo(q)) conArchivos.push(q);
+          if (archivos.esArchivo(q) && tools.aceptaArchivoCitado(privado, ids, await identidadesDe(client, q))) conArchivos.push(q);
         } catch (e) { /* sin cita legible, sigue */ }
       }
       const idDe = (m) => m.id?._serialized || m.id?.id;
@@ -369,23 +373,23 @@ async function responder(message, client, { pregunta, citado, archivo = false })
     // El scope de recordatorios y memoria lo fija el código, nunca el modelo.
     let herramientas = null;
     if (conTools) {
-      const ids = await identidadesDe(client, message);
       const ctx = {
         groupId,
         clave: ids.phone || (ids.lid ? `lid:${ids.lid}` : null),
         wid: message.author || message.from,
         privado,
         admin,
+        conAdjuntos: adjuntos.length > 0,
       };
-      // Por privado, además, búsqueda web: la paga el mismo que pregunta.
-      herramientas = { ...tools.paraMensaje(message, client, ctx), web: privado };
+      // Qué herramientas van (búsqueda web incluida) lo decide tools.js.
+      herramientas = tools.paraMensaje(message, client, ctx);
     }
     const texto = await llm.preguntar(llmId, mensajes, herramientas, adjuntos);
     const final = P.formatearRespuesta(texto, info.model, info.owner_name);
     if (conMemoria) recordar(groupId, llmId, turno, textoDeRespuesta(final));
     return final;
   } catch (e) {
-    console.warn(`⚠️ [live] El LLM #${llmId} no respondió en ${groupId}:`, e.message);
+    console.warn(`⚠️ [live] El LLM #${llmId} no respondió en ${ocultarId(groupId)}:`, e.message);
     if (e.message === "desconectado" && privado) return "🔌 Tu LLM se desconectó mientras pensaba. Probá de nuevo en un rato.";
     if (e.message === "desconectado") {
       db.borrarGroupLive(groupId);
@@ -602,7 +606,7 @@ async function comandoLlm(message, client, arg, crudo = "") {
 
   // Solo y sin formato, para copiarlo con un toque.
   await client.sendMessage(chat, token);
-  console.log(`🧠 [llm] Token ${anterior ? "rotado" : "nuevo"} para el LLM #${agente.id} (${nombre || clave}).`);
+  console.log(`🧠 [llm] Token ${anterior ? "rotado" : "nuevo"} para el LLM #${agente.id} (${ocultarId(clave)}).`);
 }
 
 // Manda un mensaje al privado de quien escribió en el grupo. Si WhatsApp no
@@ -721,7 +725,7 @@ async function comandoLlmApi(message, client, crudo) {
     const nombre = await cmd().nombreDeMensaje(client, message);
     const fila = db.guardarLlmKey(clave, ids.lid, nombre || null, PROVIDER,
       modelo || llmApi.PROVIDERS[PROVIDER].modeloDefault, llmApi.cifrar(key), llmApi.pista(key));
-    console.log(`🔑 [live] Key de Claude #${fila.id} guardada para ${nombre || clave}.`);
+    console.log(`🔑 [live] Key de Claude #${fila.id} guardada para ${ocultarId(clave)}.`);
     return message.reply(
       `🔑 *Key de Claude guardada* (\`${fila.key_hint}\`)\n\n` +
       `🧠 Modelo: *${fila.model}*\n\n` +
@@ -884,20 +888,22 @@ async function comandoLive(message, client, arg) {
     ? `🧩 Me acuerdo de las últimas ${MEMORIA.vueltas} preguntas y respuestas de la última hora. ` +
       `\`/mbot live reset\` para que me olvide.\n`
     : `🧩 Sin memoria: cada pregunta va sola (el agente de ${dueno} es una versión vieja).\n`;
-  // Al grupo, solo cómo usarlo. Modelo, memoria y a dónde van los mensajes,
-  // por privado a quien lo prendió.
+  // A dónde van los mensajes lo tiene que saber todo el grupo, no solo quien
+  // lo prendió. Modelo y memoria, por privado a quien lo prendió.
+  const aDonde = elegido.kind === "api"
+    ? `👀 Lo que le escriban al bot en el grupo (y lo que recuerda) se envía a Anthropic (Claude) con la key de ${dueno}.\n`
+    : `👀 Lo que le escriban al bot en el grupo (y lo que recuerda) se procesa en la PC de ${dueno}.\n`;
   await porPrivado(client, message,
     `🟢 *Modo live activado*\n\n` +
     `🧠 Modelo: *${elegido.model}* (LLM de ${dueno})\n\n` +
     memoria +
-    (elegido.kind === "api"
-      ? `👀 Lo que le escriban al bot en el grupo (y lo que recuerda) se envía a Anthropic (Claude) con la key de ${dueno}.\n`
-      : `👀 Lo que le escriban al bot en el grupo (y lo que recuerda) se procesa en la PC de ${dueno}.\n`) +
+    aDonde +
     `_Para apagarlo:_ \`/mbot live off\` _en el grupo._`
   );
   return message.reply(
     `🟢 *Modo live activado*\n\n` +
-    `Escribime \`@MotiBot tu pregunta\` o \`/mbot tu pregunta\`, o respondé a una de mis respuestas, y te contesto.`
+    `Escribime \`@MotiBot tu pregunta\` o \`/mbot tu pregunta\`, o respondé a una de mis respuestas, y te contesto.\n\n` +
+    aDonde.trimEnd()
   );
 }
 
@@ -1088,10 +1094,10 @@ async function comandoImagen(message, client) {
     const dueno = P.limpiarRespuesta(elegido.owner_name || "alguien del grupo").replace(/\s+/g, " ").slice(0, 60);
     // Termina con la firma de siempre: así el bot la reconoce como suya.
     const caption = `🎨 _${prompt.slice(0, 150)}_\n\n_— imagen · LLM de ${dueno} · pedida por ${pedidoPor}_`;
-    console.log(`🎨 [live] Imagen ${limpia.width}x${limpia.height} en ${groupId} con el LLM #${elegido.id}.`);
+    console.log(`🎨 [live] Imagen ${limpia.width}x${limpia.height} en ${ocultarId(groupId)} con el LLM #${elegido.id}.`);
     return { imagen: { data: limpia.data, caption } };
   } catch (e) {
-    console.warn(`⚠️ [live] No salió la imagen en ${groupId} (LLM #${elegido.id}):`, e.message);
+    console.warn(`⚠️ [live] No salió la imagen en ${ocultarId(groupId)} (LLM #${elegido.id}):`, e.message);
     if (e.message === "timeout") return { texto: "⌛ La imagen tardó demasiado. Probá de nuevo en un rato." };
     if (e.message === "desconectado") return { texto: "🔌 El LLM se desconectó mientras dibujaba." };
     if (e.message.startsWith("imagen rechazada")) return { texto: "🛡️ La imagen que llegó no pasó los controles de seguridad, así que no la publico." };
@@ -1123,7 +1129,7 @@ function registrarImagenEnviada(enviado, groupId) {
   const id = enviado?.id?.id;
   if (!id || imagenesEnviadas.has(id)) return;
   imagenesEnviadas.set(id, { mensaje: enviado, groupId, ts: Date.now() });
-  console.log(`🎨 [live] Imagen registrada para borrar: ${id} en ${groupId}.`);
+  console.log(`🎨 [live] Imagen registrada para borrar: ${id} en ${ocultarId(groupId)}.`);
 }
 
 // Plan B (por ejemplo, después de un reinicio del bot): la busca en WhatsApp
@@ -1247,4 +1253,5 @@ module.exports = {
   comandoLlm,
   comandoLive,
   comandoModelos,
+  identidadesDe,
 };

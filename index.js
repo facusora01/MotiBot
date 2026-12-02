@@ -37,6 +37,7 @@ const qrcode = require("qrcode-terminal");
 const cron = require("node-cron");
 const fs = require("fs");
 const path = require("path");
+const { ocultarId, chatParaLog, comandoParaLog } = require("./log-privado");
 const db = require("./database");
 const { getPhraseInstant, iniciarPool } = require("./phrases");
 const { handleCommand, handleReaction, esSuperAdmin } = require("./commands");
@@ -45,7 +46,7 @@ const { respaldarSesion, restaurarSesionSiHaceFalta, borrarSesionYBackup } = req
 const { getTunnelUrl } = require("./tunnel-url");
 const live = require("./live");
 const llm = require("./llm");
-const { traducirComando } = require("./comandos-en");
+const { traducirComando, PALABRAS_RAIZ } = require("./comandos-en");
 const { taparKeys } = require("./llm-api");
 const archivos = require("./archivos");
 const sticker = require("./sticker");
@@ -131,12 +132,12 @@ async function sendDailyPhrases(client, specificGroupId = null) {
 
       const mensaje = formatMessage(frase, isCustom);
       // timeout: un send trabado no debe frenar el resto de los grupos de este tick.
-      await conTimeout(client.sendMessage(group.group_id, mensaje), REPLY_TIMEOUT, `envío a ${group.group_name}`);
+      await conTimeout(client.sendMessage(group.group_id, mensaje), REPLY_TIMEOUT, `envío a ${chatParaLog(group.group_id, group.group_name)}`);
 
       const ahora = new Date().toLocaleString("es-AR");
-      console.log(`✉️  [${ahora}] → ${group.group_name}: "${frase.texto.slice(0, 50)}..."`);
+      console.log(`✉️  [${ahora}] → ${chatParaLog(group.group_id, group.group_name)}`);
     } catch (error) {
-      console.error(`❌ Error enviando a ${group.group_name}:`, error.message);
+      console.error(`❌ Error enviando a ${chatParaLog(group.group_id, group.group_name)}:`, error.message);
     }
   }
 }
@@ -202,14 +203,14 @@ async function enviarCumpleanios(client, group) {
       await conTimeout(
         client.sendMessage(group.group_id, mensaje, { mentions: cumple.user_id ? [cumple.user_id] : [] }),
         REPLY_TIMEOUT,
-        `cumple de ${nombre}`
+        "saludo de cumple"
       );
 
       // Recién acá: si el envío falló, mañana no lo damos por saludado.
       db.markBirthdayGreeted(group.group_id, cumple.user_id, hoy.iso);
-      console.log(`🎂 [${hoy.iso}] Saludo enviado a ${nombre} en ${group.group_name}`);
+      console.log(`🎂 [${hoy.iso}] Saludo de cumple enviado en ${chatParaLog(group.group_id, group.group_name)}`);
     } catch (error) {
-      console.error(`❌ Error saludando a ${cumple.name} en ${group.group_name}:`, error.message);
+      console.error(`❌ Error saludando un cumple en ${chatParaLog(group.group_id, group.group_name)}:`, error.message);
     }
   }
 }
@@ -375,7 +376,8 @@ client.on("qr", (qr) => {
 
 client.on("code", (code) => {
   ultimoPairingCode = code;
-  console.log(`🔑 Código de vinculación vigente: ${code}`);
+  // El código no va al log: es una credencial. Se ve en /pair.
+  console.log("🔑 Hay un código de vinculación nuevo (se ve en /pair).");
 });
 
 // 'authenticated' llega cuando WhatsApp acepta el QR o el código; 'ready',
@@ -453,7 +455,7 @@ client.on("ready", async () => {
 
   const groups = db.getActiveGroups();
   console.log(`📋 Grupos activos: ${groups.length}`);
-  groups.forEach((g) => console.log(`   • ${g.group_name} (${g.group_id})`));
+  groups.forEach((g) => console.log(`   • ${chatParaLog(g.group_id, g.group_name)}`));
 
   // Evita apilar otro cron si 'ready' redispara tras reconexión.
   if (cronRegistrado) {
@@ -527,6 +529,14 @@ client.on("ready", async () => {
       } catch (err) {
         console.error("⚠️ Error purgando el historial de charlas:", err.message);
       }
+      // Chats dados de baja hace más de 90 días: se borran enteros. Al log va
+      // solo la cantidad, nada que identifique a los chats.
+      try {
+        const n = db.purgarBajasViejas(Date.now());
+        if (n) console.log(`🧹 Chats dados de baja hace más de ${db.RETENCION_BAJAS_DIAS} días borrados: ${n}`);
+      } catch (err) {
+        console.error("⚠️ Error purgando chats dados de baja:", err.message);
+      }
     }
   } catch (err) {
     console.error("⚠️ Error en tick del scheduler (se omite, no se cae el bot):", err.message);
@@ -597,7 +607,7 @@ async function registrarIdsDelBot() {
 
 // Comandos que viven en la raíz (no cuelgan de /mbot): "@MotiBot idea X" tiene
 // que volverse "/idea X" y no "/mbot idea X".
-const COMANDOS_RAIZ = ["new", "add", "birthday", "idea", "ideas", "admin"];
+const COMANDOS_RAIZ = ["new", "add", "birthday", "idea", "ideas", "admin", ...PALABRAS_RAIZ];
 
 // ¿Ese "@<token>" nos nombra a nosotros?
 function esIdDelBot(token) {
@@ -694,34 +704,37 @@ async function atenderSticker(message) {
 
   try {
     const chat = message.fromMe ? message.to : message.from;
-    console.log(`\n🖼️ [${new Date().toLocaleTimeString("es-AR")}] Sticker pedido en ${chat}: "${message.body}"`);
+    console.log(`\n🖼️ [${new Date().toLocaleTimeString("es-AR")}] Sticker pedido en ${chatParaLog(chat)}`);
     const grupo = db.getGroup(chat);
     if (!grupo || !grupo.active) {
       console.log("   ↳ grupo no adoptado");
       return conTimeout(message.reply("❌ ¡Todavía no me adoptaron en este equipo!\nAlguien con permisos tiene que usar `/mbot add`."), REPLY_TIMEOUT, "respuesta de sticker");
     }
+    const inicio = Date.now();
     const r = await sticker.comandoSticker(message, {
       avisar: (texto) => conTimeout(message.reply(texto), REPLY_TIMEOUT, "aviso de la cola").catch(() => {}),
-    });
-    console.log(`   ↳ ${r.webp ? `sticker ${r.animado ? "animado" : "estático"}${r.audio ? " + audio" : ""}${r.stickerAudio ? " + audio original" : ""}` : "sin sticker"}${r.texto ? ` / ${r.texto.split("\n")[0]}` : ""}`);
-    if (r.webp) {
-      // Sticker con sonido: el audio no va adentro del WebP sino como un
-      // adjunto aparte del mismo mensaje (campo stickerAudio, igual que los
-      // que arma WhatsApp en Android). Se sube primero y se manda el sticker
-      // con ese campo. Si falla, sale el sticker mudo.
-      let extra;
-      if (r.stickerAudio) extra = { stickerAudio: r.stickerAudio };
-      else if (r.audio) {
-        try {
-          extra = { stickerAudio: await conTimeout(subirAudio(r.audio), 60000, "subida del audio") };
-        } catch (e) {
-          console.error("❌ No pude subir el audio del sticker:", e.message);
+      // Corre en el turno de la cola (ver sticker.js). Un fallo al mandar se
+      // loguea y no se reintenta: un timeout puede haberlo mandado igual.
+      enviar: async (r) => {
+        // Sticker con sonido: el audio no va adentro del WebP sino como un
+        // adjunto aparte del mismo mensaje (campo stickerAudio, igual que los
+        // que arma WhatsApp en Android). Se sube primero y se manda el sticker
+        // con ese campo. Si falla, sale el sticker mudo.
+        let extra;
+        if (r.stickerAudio) extra = { stickerAudio: r.stickerAudio };
+        else if (r.audio) {
+          try {
+            extra = { stickerAudio: await conTimeout(subirAudio(r.audio), 60000, "subida del audio") };
+          } catch (e) {
+            console.error("❌ No pude subir el audio del sticker:", e.message);
+          }
         }
-      }
-      await conTimeout(message.reply(new MessageMedia("image/webp", r.webp, "motibot.webp"), undefined, {
-        sendMediaAsSticker: true, stickerName: sticker.NOMBRE, stickerAuthor: sticker.NOMBRE, extra,
-      }), 60000, "sticker");
-    }
+        await conTimeout(message.reply(new MessageMedia("image/webp", r.webp, "motibot.webp"), undefined, {
+          sendMediaAsSticker: true, stickerName: sticker.NOMBRE, stickerAuthor: sticker.NOMBRE, extra,
+        }), 60000, "sticker").catch((e) => console.error("❌ No pude mandar el sticker:", e.message));
+      },
+    });
+    console.log(`   ↳ ${r.webp ? `sticker ${r.animado ? "animado" : "estático"}${r.audio ? " + audio" : ""}${r.stickerAudio ? " + audio original" : ""}` : "sin sticker"}${r.texto ? ` / ${r.texto.split("\n")[0]}` : ""} (${Math.round((Date.now() - inicio) / 1000)} s)`);
     if (r.texto) await conTimeout(message.reply(r.texto), REPLY_TIMEOUT, "respuesta de sticker");
   } catch (error) {
     console.error("❌ Error atendiendo /mbot sticker:", error.message);
@@ -804,7 +817,7 @@ async function processMessage(message) {
     // handleCommand vuelve a filtrar con la lista fina; acá solo evitamos
     // resolver el contacto (que puede pegarle a la página) para los mensajes
     // que seguro no son para nosotros.
-    const PRIVADOS_OK = ["/mbot phrase", "/mbot stop", "/mbot help", "/mbot frases", "/mbot llm", "/mbot modelos"];
+    const PRIVADOS_OK = ["/mbot phrase", "/mbot stop", "/mbot help", "/mbot frases", "/mbot llm", "/mbot modelos", "/mbot borrar"];
     const okEnPrivado = PRIVADOS_OK.some((c) => lowerBody === c || lowerBody.startsWith(c + " "));
     if (!esGrupo && !okEnPrivado && !(await esSuperAdmin(message))) return;
 
@@ -815,9 +828,9 @@ async function processMessage(message) {
     const sinKeys = taparKeys(body);
     const logBody = sinKeys.length > 100 ? sinKeys.slice(0, 100) + "... (recortado)" : sinKeys;
 
-    console.log(`\n🚀 [${new Date().toLocaleTimeString("es-AR")}] Comando detectado de ${from}: "${logBody}"`);
+    console.log(`\n🚀 [${new Date().toLocaleTimeString("es-AR")}] Comando detectado de ${ocultarId(from)}: "${comandoParaLog(logBody)}"`);
 
-    await conTimeout(handleCommand(message, client), REPLY_TIMEOUT, `comando "${logBody}"`);
+    await conTimeout(handleCommand(message, client), REPLY_TIMEOUT, `comando "${comandoParaLog(logBody)}"`);
     timeoutsReplySeguidos = 0; // respondió ok → la página está sana
   } catch (error) {
     console.error("❌ Error en processMessage:", error.message);
@@ -835,6 +848,10 @@ async function processMessage(message) {
 }
 
 client.on("message_create", processMessage);
+
+// Admin dado de alta o de baja en un grupo: el caché de isAdmin (2 min) no
+// puede dejar actuar a quien ya no es admin.
+client.on("group_admin_changed", () => require("./commands").clearAdminCache());
 
 // Votación de ideas: solo nos interesan las reacciones sobre un listado de
 // /ideas; el resto ni toca la base (handleReaction corta si no hay poll).
@@ -1026,324 +1043,23 @@ process.on('unhandledRejection', (reason, promise) => {
 
 const express = require("express");
 const app = express();
+// Todo entra por cloudflared en localhost: confiar solo en ese salto para que
+// req.ip sea la IP real del cliente (la que agrega Cloudflare) y no 127.0.0.1.
+app.set("trust proxy", "loopback");
+app.disable("x-powered-by");
 app.use(express.json());
+
 // Puerto propio de MotiBot.
 // Si cambia, ajustar también el túnel de Cloudflare en deploy.yml.
 const PORT = process.env.PORT || 3001;
 
-function safeHTML(str) {
-  if (!str) return "";
-  const map = {
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  };
-  return str.replace(/[&<>"']/g, m => map[m]);
-}
-
-// Guarda la llave en el dispositivo apenas se entra a un panel válido. Antes
-// solo se guardaba al tipearla en el formulario, así que quien entraba por un
-// link con la llave tenía que ingresarla igual en la visita siguiente.
-function scriptRecordarLlave(groupId, key) {
-  return `<script>
-    try { localStorage.setItem('mbot_key_${groupId}', ${JSON.stringify(key)}); } catch (e) {}
-  </script>`;
-}
-
-// Misma pantalla de llave para el panel de frases y el de ideas.
-function paginaLogin(group, groupId, key) {
-  return `
-      <!DOCTYPE html>
-      <html lang="es">
-      <head>
-        <meta charset="UTF-8"><title>🔒 Login - ${group.group_name}</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <style>
-          body { font-family: sans-serif; background: #1a1a2e; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-          .login-box { background: #16213e; padding: 30px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); text-align: center; width: 320px; border: 1px solid #0f3460; }
-          input { width: 100%; padding: 12px; margin: 20px 0; border-radius: 6px; border: none; background: #0f3460; color: white; box-sizing: border-box; text-align: center; }
-          button { background: #e94560; color: white; border: none; padding: 12px; width: 100%; border-radius: 6px; cursor: pointer; font-weight: bold; }
-          .error { color: #ff4d4d; font-size: 0.8em; margin-top: 10px; }
-        </style>
-      </head>
-      <body>
-        <div class="login-box">
-          <h2>MotiBot 🤖</h2>
-          <p>Llave para <b>${safeHTML(group.group_name)}</b></p>
-          <input type="password" id="tInput" placeholder="••••••••••••••••">
-          <button onclick="login()">INGRESAR</button>
-          ${key ? '<p class="error">❌ Llave inválida</p>' : ''}
-        </div>
-        <script>
-          const CLAVE = 'mbot_key_${groupId}';
-          // Si llegamos acá CON una llave, es porque no sirve: la borramos para
-          // no reintentar con la misma en cada visita.
-          if (window.location.search.includes('key')) localStorage.removeItem(CLAVE);
-
-          window.onload = () => {
-            const saved = localStorage.getItem(CLAVE);
-            if (saved && !window.location.search.includes('key')) window.location.href = "?key=" + encodeURIComponent(saved);
-          };
-          function login() {
-            const t = document.getElementById('tInput').value.trim();
-            if(t) { localStorage.setItem(CLAVE, t); window.location.href = "?key=" + encodeURIComponent(t); }
-          }
-        </script>
-      </body>
-      </html>
-    `;
-}
-
-app.get("/frases/:groupId", (req, res) => {
-  const { groupId } = req.params;
-  const { key } = req.query;
-  const group = db.getGroup(groupId);
-  const groupToken = db.getGroupToken(groupId);
-
-  if (!group) return res.status(404).send("<h1 style='text-align:center;'>Grupo no encontrado</h1>");
-
-  if (!key || key !== groupToken) {
-    return res.send(paginaLogin(group, groupId, key));
-  }
-
-  const frases = db.getCustomPhrasesList(groupId);
-  res.send(`
-    <!DOCTYPE html>
-    <html lang="es">
-    <head>
-      <meta charset="UTF-8"><title>Panel - ${group.group_name}</title>
-      <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <style>
-        :root { --bg: #f8f9fa; --border: #dee2e6; --primary: #007bff; --danger: #dc3545; }
-        body { font-family: sans-serif; background: var(--bg); margin: 0; padding: 20px; color: #212529; }
-        .container { max-width: 900px; margin: auto; background: white; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); overflow: hidden; }
-        .header { padding: 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-        .search-bar { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 5px; margin-top: 10px; }
-        .phrase-row { display: flex; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--border); gap: 15px; }
-        .phrase-row:hover { background: #f1f3f5; }
-        .phrase-row.hidden { display: none; }
-        .content-col { flex: 1; min-width: 0; }
-        /* La frase entera, en varias líneas si hace falta: cortada con "…" no se leía. */
-        .phrase-text { font-weight: 500; white-space: pre-line; overflow-wrap: anywhere; display: block; margin-bottom: 4px; }
-        .meta-col { text-align: right; font-size: 0.85em; color: #6c757d; min-width: 150px; }
-        /* En el celular la columna del autor le comía el ancho a la frase: va abajo. */
-        @media (max-width: 600px) {
-          body { padding: 10px; }
-          .phrase-row { flex-wrap: wrap; align-items: flex-start; gap: 6px 12px; padding: 12px 14px; }
-          .phrase-row .p-cb { margin-top: 4px; }
-          .content-col { flex-basis: calc(100% - 40px); }
-          .meta-col { flex-basis: 100%; min-width: 0; text-align: left; padding-left: 28px; }
-        }
-        .actions-bar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #343a40; color: white; padding: 12px 25px; border-radius: 50px; display: none; align-items: center; gap: 20px; box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
-        .btn { padding: 6px 12px; border-radius: 4px; border: none; cursor: pointer; font-weight: bold; }
-        .btn-del { background: var(--danger); color: white; }
-        .btn-out { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
-        .btn-idea { background: #ffc107; color: #212529; text-decoration: none; display: inline-block; }
-      </style>
-    </head>
-    <body>
-      <div class="container">
-        <div class="header">
-          <h3 style="margin:0">📚 ${safeHTML(group.group_name)} (${frases.length})</h3>
-          <div style="display:flex; gap:8px;">
-            <a class="btn btn-idea" href="/ideas/${encodeURIComponent(groupId)}?key=${encodeURIComponent(key)}">💡 Ideas (${db.countIdeas(groupId)})</a>
-            <button class="btn btn-out" onclick="logout()">Cerrar Sesión 🔒</button>
-          </div>
-          <input type="text" id="sIn" class="search-bar" placeholder="🔍 Buscar frase o autor..." onkeyup="filter()">
-        </div>
-        <div id="pList">
-          ${frases.map(f => `
-            <div class="phrase-row" data-s="${safeHTML(f.phrase + ' ' + f.author).toLowerCase()}">
-              <input type="checkbox" class="p-cb" value="${f.id}" onchange="updateBar()">
-              <div class="content-col">
-                <span class="phrase-text" title="${f.source === 'add' ? 'Agregada con /add (reply)' : 'Agregada con /new'}">${f.source === 'add' ? '🗣️ ' : ''}"${safeHTML(f.phrase)}"</span>
-                <small>— ${safeHTML(f.author)}</small>
-              </div>
-              <div class="meta-col">👤 ${safeHTML(f.added_by || 'Anónimo')}<br>ID: #${f.id}</div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-      <div id="aBar" class="actions-bar">
-        <span id="cText">0 seleccionadas</span>
-        <button class="btn btn-del" onclick="deleteSelected()">🗑️ Borrar Seleccionadas</button>
-      </div>
-      ${scriptRecordarLlave(groupId, key)}
-      <script>
-        function filter() {
-          const q = document.getElementById('sIn').value.toLowerCase();
-          document.querySelectorAll('.phrase-row').forEach(r => r.classList.toggle('hidden', !r.dataset.s.includes(q)));
-        }
-        function updateBar() {
-          const n = document.querySelectorAll('.p-cb:checked').length;
-          document.getElementById('aBar').style.display = n > 0 ? 'flex' : 'none';
-          document.getElementById('cText').innerText = n + " seleccionadas";
-        }
-        async function deleteSelected() {
-          if(!confirm('¿Borrar frases seleccionadas?')) return;
-          const ids = Array.from(document.querySelectorAll('.p-cb:checked')).map(c => c.value);
-          const key = new URLSearchParams(window.location.search).get('key') || localStorage.getItem('mbot_key_${groupId}');
-
-          try {
-            const res = await fetch(window.location.pathname, {
-              method: 'DELETE',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ phraseIds: ids, key: key })
-            });
-            if(res.ok) window.location.reload();
-            else {
-              const err = await res.json();
-              alert('❌ Error: ' + (err.error || 'No se pudo borrar'));
-            }
-          } catch(e) { alert('❌ Error de conexión al servidor.'); }
-        }
-        function logout() { localStorage.removeItem('mbot_key_${groupId}'); window.location.href = window.location.pathname; }
-      </script>
-    </body>
-    </html>
-  `);
-});
-
-app.delete("/frases/:groupId", (req, res) => {
-  const { groupId } = req.params;
-  const { phraseIds, key } = req.body;
-
-  console.log(`\n🗑️ Petición de borrado para el grupo: ${groupId}`);
-
-  const groupToken = db.getGroupToken(groupId);
-  if (!key || key !== groupToken) {
-    console.warn("⚠️ Intento de borrado RECHAZADO: Llave incorrecta.");
-    return res.status(401).json({ error: "Llave maestra incorrecta o caducada." });
-  }
-
-  try {
-    db.deleteMultiplePhrases(groupId, phraseIds);
-    console.log(`✅ Se borraron ${phraseIds.length} frases correctamente.`);
-    res.json({ success: true });
-  } catch (error) {
-    console.error("❌ Error en base de datos:", error);
-    res.status(500).json({ error: "Error interno del servidor al borrar." });
-  }
-});
-
-// Panel de ideas: mismo grupo, misma llave que /frases. Se entra por el botón
-// del panel de frases.
-app.get("/ideas/:groupId", (req, res) => {
-  const { groupId } = req.params;
-  const { key } = req.query;
-  const group = db.getGroup(groupId);
-  const groupToken = db.getGroupToken(groupId);
-
-  if (!group) return res.status(404).send("<h1 style='text-align:center;'>Grupo no encontrado</h1>");
-  if (!key || key !== groupToken) return res.send(paginaLogin(group, groupId, key));
-
-  const ideas = db.getIdeasRanking(groupId);
-  const maxVotos = ideas.reduce((max, i) => Math.max(max, i.votes), 0);
-
-  res.send(`
-    <!DOCTYPE html>
-    <html lang="es">
-    <head>
-      <meta charset="UTF-8"><title>Ideas - ${group.group_name}</title>
-      <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <style>
-        :root { --bg: #f8f9fa; --border: #dee2e6; --danger: #dc3545; --gold: #ffc107; }
-        body { font-family: sans-serif; background: var(--bg); margin: 0; padding: 20px; color: #212529; }
-        .container { max-width: 900px; margin: auto; background: white; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); overflow: hidden; }
-        .header { padding: 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-        .idea-row { display: flex; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--border); gap: 15px; }
-        .idea-row:hover { background: #f1f3f5; }
-        .content-col { flex-grow: 1; }
-        .idea-text { font-weight: 500; }
-        .votes { min-width: 90px; text-align: right; font-weight: bold; color: #856404; }
-        .bar { height: 6px; background: var(--gold); border-radius: 3px; margin-top: 6px; }
-        .btn { padding: 6px 12px; border-radius: 4px; border: none; cursor: pointer; font-weight: bold; }
-        .btn-del { background: var(--danger); color: white; }
-        .btn-back { background: #6c757d; color: white; text-decoration: none; display: inline-block; }
-        .actions-bar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #343a40; color: white; padding: 12px 25px; border-radius: 50px; display: none; align-items: center; gap: 20px; box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
-        .empty { padding: 40px; text-align: center; color: #6c757d; }
-      </style>
-    </head>
-    <body>
-      <div class="container">
-        <div class="header">
-          <h3 style="margin:0">💡 Ideas — ${safeHTML(group.group_name)} (${ideas.length})</h3>
-          <a class="btn btn-back" href="/frases/${encodeURIComponent(groupId)}?key=${encodeURIComponent(key)}">← Volver a frases</a>
-        </div>
-        ${ideas.length === 0
-          ? `<div class="empty">Todavía no hay ideas. Se cargan desde el grupo con <code>/idea &lt;recomendación&gt;</code>.</div>`
-          : ideas.map(i => `
-            <div class="idea-row">
-              <input type="checkbox" class="i-cb" value="${i.id}" onchange="updateBar()">
-              <div class="content-col">
-                <span class="idea-text">${safeHTML(i.text)}</span>
-                <div><small>— ${safeHTML(i.author)} · ID #${i.id}</small></div>
-                ${i.votes > 0 ? `<div class="bar" style="width:${maxVotos ? Math.round((i.votes / maxVotos) * 100) : 0}%"></div>` : ''}
-              </div>
-              <div class="votes">🗳️ ${i.votes}</div>
-            </div>
-          `).join('')}
-      </div>
-      <div id="aBar" class="actions-bar">
-        <span id="cText">0 seleccionadas</span>
-        <button class="btn btn-del" onclick="deleteSelected()">🗑️ Borrar Seleccionadas</button>
-      </div>
-      ${scriptRecordarLlave(groupId, key)}
-      <script>
-        function updateBar() {
-          const n = document.querySelectorAll('.i-cb:checked').length;
-          document.getElementById('aBar').style.display = n > 0 ? 'flex' : 'none';
-          document.getElementById('cText').innerText = n + " seleccionadas";
-        }
-        async function deleteSelected() {
-          if(!confirm('¿Borrar ideas seleccionadas? También se borran sus votos.')) return;
-          const ids = Array.from(document.querySelectorAll('.i-cb:checked')).map(c => c.value);
-          const key = new URLSearchParams(window.location.search).get('key') || localStorage.getItem('mbot_key_${groupId}');
-
-          try {
-            const res = await fetch(window.location.pathname, {
-              method: 'DELETE',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ ideaIds: ids, key: key })
-            });
-            if(res.ok) window.location.reload();
-            else {
-              const err = await res.json();
-              alert('❌ Error: ' + (err.error || 'No se pudo borrar'));
-            }
-          } catch(e) { alert('❌ Error de conexión al servidor.'); }
-        }
-      </script>
-    </body>
-    </html>
-  `);
-});
-
-app.delete("/ideas/:groupId", (req, res) => {
-  const { groupId } = req.params;
-  const { ideaIds, key } = req.body;
-
-  const groupToken = db.getGroupToken(groupId);
-  if (!key || key !== groupToken) {
-    console.warn("⚠️ Intento de borrado de ideas RECHAZADO: llave incorrecta.");
-    return res.status(401).json({ error: "Llave maestra incorrecta o caducada." });
-  }
-
-  try {
-    db.deleteIdeas(groupId, ideaIds || []);
-    console.log(`✅ Se borraron ${(ideaIds || []).length} ideas del grupo ${groupId}.`);
-    res.json({ success: true });
-  } catch (error) {
-    console.error("❌ Error borrando ideas:", error);
-    res.status(500).json({ error: "Error interno del servidor al borrar." });
-  }
-});
+// Paneles web de frases e ideas, con su llave (ver panel-web.js).
+const { montarPanel, limiteLlave, llaveValida, safeHTML } = require("./panel-web");
+montarPanel(app);
 
 // Muestra el código de pairing EN VIVO. El mail manda acá. Token-protegida.
-app.get("/pair", (req, res) => {
-  if (!PAIR_TOKEN || req.query.key !== PAIR_TOKEN) {
+app.get("/pair", limiteLlave, (req, res) => {
+  if (!llaveValida(req.query.key, PAIR_TOKEN)) {
     return res.status(401).send("<h1 style='font-family:sans-serif;text-align:center'>🔒 Acceso denegado</h1>");
   }
 
@@ -1451,4 +1167,4 @@ async function startBot(intentos = 3, demora = 8000) {
 
 startBot();
 
-module.exports = { client, syncGroups };
+module.exports = { client };

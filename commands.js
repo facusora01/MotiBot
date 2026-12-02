@@ -1,5 +1,6 @@
 const db = require("./database");
-const { getTunnelUrl } = require("./tunnel-url");
+const { ocultarId, ocultarIds, comandoParaLog } = require("./log-privado");
+const { mandarLlave } = require("./panel-web");
 const { handleAdminPanel, AYUDA: AYUDA_PANEL } = require("./panel");
 const live = require("./live");
 
@@ -78,13 +79,14 @@ Acá tenés todo lo que puedo hacer por vos y tu equipo:
 ▸ \`/mbot freq <1-6>\` — Ajustar cuántas veces paso por día
 ▸ \`/mbot use custom\` — Iniciar transición a frases del equipo
 ▸ \`/mbot use default\` — Volver a las frases clásicas
-▸ \`/mbot phrase on|off\` — Prender o apagar las frases, cumples e ideas
+▸ \`/mbot phrase on|off\` — Prender o apagar lo automático (frase diaria y saludos de cumple)
 
 *📚 Gestión de Frases:*
 ▸ \`/new "Frase" - Autor\` — Sumar a la colección
 ▸ \`/add\` (en reply) — Guardar el mensaje citado como frase (autor = quien lo escribió)
 ▸ \`/mbot phrase\` — Recibir una frase ya mismo
 ▸ \`/mbot list\` — 🌐 Panel Web para gestionar la colección
+▸ \`/mbot llave nueva\` — 🔐 Renovar la llave del panel (admins)
 
 *🎂 Cumpleaños:*
 ▸ \`/birthday @persona dd/mm/yyyy\` — Cargar un cumple (día/mes/año)
@@ -114,8 +116,10 @@ Acá tenés todo lo que puedo hacer por vos y tu equipo:
 ▸ \`/mbot time\` — ⏳ Cuenta regresiva para activación de librería custom
 ▸ \`/mbot status\` — Ver reporte detallado de configuración
 ▸ \`/mbot help\` — Ver este menú de nuevo
+▸ \`/mbot borrar mis datos\` — Borrar todo lo tuyo que guardé (por privado)
 
 _💡 Tip: en vez de \`/mbot\` también podés arrobarme: \`@MotiBot phrase\`, \`@MotiBot help\`, etc._
+_Los comandos andan en español o en inglés._
 `.trim();
 
 // Comandos reservados: NO salen en el `/mbot help` de nadie. El único lugar
@@ -124,27 +128,16 @@ const HELP_SECRETO = `
 🔐 *Comandos reservados* _(solo vos)_
 
 *🚨 Emergencia:*
-▸ \`/mbot stop\` — Apagar motibot y el túnel (se vuelve a levantar por SSH)
-▸ \`/mbot sync\` — Sincronización global de grupos`;
+▸ \`/mbot stop\` — Apagar motibot y el túnel (se vuelve a levantar por SSH)`;
 
 const SEPARADOR = "━━━━━━━━━━━━━━━━━━━━";
-
-// Menú de un grupo con las frases apagadas: mostrarle el HELP_TEXT completo
-// sería ofrecerle comandos que ahí no responden.
-const HELP_FRASES_OFF = `
-🤖 *MotiBot* — en este equipo las frases están apagadas
-
-▸ \`/mbot phrase on\` — Volver a prender las frases, cumples e ideas (admins)
-▸ \`/mbot live\` — Charlar con el LLM de alguien del grupo
-▸ \`/mbot llm\` — Sumar o ver tu LLM
-`.trim();
 
 // Antes estos comandos cortaban en silencio si el chat no estaba registrado, y
 // el bot parecía colgado: leía el comando y no contestaba nada. Ahora avisan.
 const NO_REGISTRADO = "❌ ¡Todavía no me adoptaron en este chat! Un admin tiene que usar `/mbot add` primero.";
 
 // ─── UTILS ────────────────────────────────────────────────────────────────────
-// Números/lids con permisos de emergencia (/mbot stop, sync, activación custom
+// Números/lids con permisos de emergencia (/mbot stop, activación custom
 // instantánea). Vienen del .env coma-separados — son teléfonos reales, no van
 // hardcodeados en un repo público.
 const SUPER_ADMINS = (process.env.SUPER_ADMINS || "")
@@ -218,7 +211,7 @@ async function participantesDelGrupo(client, groupId) {
       });
     }, groupId);
   } catch (e) {
-    console.warn(`⚠️ No pude leer los participantes de ${groupId} desde el Store:`, e.message);
+    console.warn(`⚠️ No pude leer los participantes de ${ocultarId(groupId)} desde el Store:`, e.message);
     return null;
   }
 }
@@ -292,9 +285,9 @@ async function isAdmin(message, client) {
 
     const isAdminResult = participant?.isAdmin || participant?.isSuperAdmin || false;
     if (!isAdminResult) {
-      console.log(`🔒 isAdmin=false en ${groupId}: remitente [${[...identidades].join(", ")}], ` +
+      console.log(ocultarIds(`🔒 isAdmin=false en ${groupId}: remitente [${[...identidades].join(", ")}], ` +
         `${participant ? "es participante sin admin" : `no matcheó entre ${participants.length} participantes ` +
-        `(ej: ${participants.slice(0, 3).map((p) => p.id._serialized).join(", ")})`}`);
+        `(ej: ${participants.slice(0, 3).map((p) => p.id._serialized).join(", ")})`}`));
     }
     setCachedAdmin(groupId, number, isAdminResult);
     
@@ -540,7 +533,7 @@ function construirListadoIdeas(ideas) {
 async function detenerEmergencia(message, number) {
   await message.reply("⚠️ *PROTOCOLO DE EMERGENCIA ACTIVADO* ⚠️\n\nApagando procesos `motibot` y `cloudflare-tunnel` inmediatamente. Para volver a subir el sistema, deberás entrar por SSH al servidor.");
 
-  console.error(`🚨 DETENCIÓN DE EMERGENCIA solicitada por ${number} a las ${new Date().toISOString()}`);
+  console.error(`🚨 DETENCIÓN DE EMERGENCIA solicitada por ${ocultarId(number)} a las ${new Date().toISOString()}`);
 
   exec("pm2 stop motibot cloudflare-tunnel", (error, stdout, stderr) => {
     if (error) {
@@ -599,7 +592,7 @@ async function handlePrivateCommand(message) {
 
 // Comandos que una persona cualquiera puede usar en el privado del bot. El
 // resto se sigue ignorando en silencio: el privado no es una consola.
-const PRIVADO_PREFIJOS = ["/mbot help", "/mbot phrase", "/mbot frases", "/mbot llm", "/mbot modelos", "/mbot models"];
+const PRIVADO_PREFIJOS = ["/mbot help", "/mbot phrase", "/mbot frases", "/mbot llm", "/mbot modelos", "/mbot models", "/mbot borrar"];
 
 function empiezaConAlguno(lowerBody, prefijos) {
   return prefijos.some((c) => lowerBody === c || lowerBody.startsWith(c + " "));
@@ -636,7 +629,69 @@ Acá podés tener lo tuyo, sin molestar a ningún grupo:
 ▸ \`/mbot llm remove\` — Darlo de baja
 ▸ \`/mbot llm api\` — Tu key de Claude: cargarla, verla o borrarla
 ▸ \`/mbot modelos\` — Elegir el modelo de tu key de Claude
+
+*🗑️ Tus datos:*
+▸ \`/mbot borrar mis datos\` — Borrar todo lo tuyo que guardé (te pido confirmación)
 `.trim();
+
+// ─── /mbot borrar mis datos ───────────────────────────────────────────────────
+// Borrado irreversible de todo lo de una persona, en dos pasos: primero el
+// resumen, después la confirmación dentro de BORRADO_VENCE_MS. Solo por
+// privado: en un grupo el pedido lo vería todo el mundo. El pedido pendiente se
+// guarda en memoria con los ids que vio la persona en el resumen, así lo que se
+// borra es exactamente lo que se le mostró.
+const BORRADO_VENCE_MS = 10 * 60 * 1000;
+const borradosPendientes = new Map(); // chat privado → { ids, vence }
+
+const NOMBRES_DATOS = {
+  cumples: "cumpleaños", votos: "votos de ideas", ideas: "ideas propuestas (quedan como de *Anónimo*)",
+  recordatorios: "recordatorios", memoria: "cosas en tu memoria personal", keys: "keys de IA",
+  llms: "LLMs propios", chatPrivado: "chat privado registrado",
+};
+
+function listarDatos(datos) {
+  return Object.keys(NOMBRES_DATOS).filter((k) => datos[k] > 0).map((k) => `▸ ${datos[k]} ${NOMBRES_DATOS[k]}`);
+}
+
+async function borrarMisDatos(message, client, resto) {
+  const USO = "❓ Usá `/mbot borrar mis datos`.";
+  if (resto !== "mis datos" && resto !== "mis datos confirmar") return message.reply(USO);
+  if (!esChatPrivado(message)) {
+    return message.reply("🔒 Esto va por privado: escribime `/mbot borrar mis datos` en un chat conmigo.");
+  }
+
+  const chatId = message.fromMe ? message.to : message.from;
+  const ahora = Date.now();
+  for (const [k, v] of borradosPendientes) if (v.vence <= ahora) borradosPendientes.delete(k);
+
+  if (resto === "mis datos confirmar") {
+    const pendiente = borradosPendientes.get(chatId);
+    if (!pendiente) {
+      return message.reply("⏳ No tengo ningún pedido de borrado tuyo vigente. Empezá de nuevo con `/mbot borrar mis datos`.");
+    }
+    borradosPendientes.delete(chatId);
+    const hecho = db.borrarDatosDePersona(pendiente.ids);
+    for (const id of hecho.llmIds) require("./llm").expulsar(id);
+    const lineas = listarDatos(hecho);
+    console.log(`🗑️ Datos de una persona borrados a pedido (${lineas.length} tipos).`);
+    return message.reply(
+      lineas.length
+        ? `🗑️ *Listo, borré todo lo tuyo:*\n\n${lineas.join("\n")}`
+        : "🤷 No quedaba nada tuyo para borrar."
+    );
+  }
+
+  const ids = await live.identidadesDe(client, message);
+  if (!ids.phone && !ids.lid) return message.reply("⚠️ No pude identificar tu número. Probá de nuevo en un rato.");
+  const lineas = listarDatos(db.datosDePersona(ids));
+  if (!lineas.length) return message.reply("🤷 No tengo nada tuyo guardado.");
+
+  borradosPendientes.set(chatId, { ids: { phone: ids.phone, lid: ids.lid }, vence: ahora + BORRADO_VENCE_MS });
+  return message.reply(
+    `🗑️ *Esto es lo que tengo tuyo:*\n\n${lineas.join("\n")}\n\n` +
+    "⚠️ *No se puede deshacer.* Si estás seguro, mandá `/mbot borrar mis datos confirmar` en los próximos 10 minutos."
+  );
+}
 
 // ─── HANDLER PRINCIPAL ────────────────────────────────────────────────────────
 async function handleCommand(message, client) {
@@ -687,23 +742,9 @@ async function handleCommand(message, client) {
       return handleAdminPanel(message, client);
     }
 
-    // Grupos con las frases apagadas: MotiBot deja de atender toda la parte
-    // motivacional (frases, cumples, ideas). No contesta que está apagado ni
-    // nada: directamente no escucha, así el bot no aparece nunca sin que lo
-    // llamen. Quedan afuera del silencio los comandos que tienen que funcionar
-    // igual: el menú, el alta/baja, el LLM y el botón de pánico.
-    const FRASES_OFF_OK = [
-      // Solo el interruptor, no el dispensador: en un grupo sin frases,
-      // "/mbot phrase" a secas tiene que seguir sin contestar.
-      "/mbot phrase on", "/mbot phrase off", "/mbot frases", "/mbot frases on", "/mbot frases off",
-      "/mbot help", "/mbot add", "/mbot remove", "/mbot stop", "/mbot sync",
-      // El LLM en vivo no es parte de lo motivacional: se prende aparte.
-      "/mbot live", "/mbot llm",
-    ];
-    if (!esChatPrivado(message) && !db.isPhrasesEnabled(groupId) &&
-        !empiezaConAlguno(lowerBody, FRASES_OFF_OK)) {
-      return;
-    }
+    // Con las frases apagadas en un grupo, MotiBot solo deja de hablar por su
+    // cuenta (frase diaria y saludos de cumple: lo corta el scheduler). Todo lo
+    // que se le pide sigue andando igual.
 
     let group = db.getGroup(groupId);
 
@@ -927,37 +968,7 @@ async function handleCommand(message, client) {
           return message.reply("🔒 ¡Alto ahí! Solo los admins pueden pedir la llave del panel.");
         }
 
-        const baseUrl = getTunnelUrl();
-        if (!baseUrl) {
-          return message.reply("⚠️ Error de configuración: no hay URL de túnel disponible.");
-        }
-
-        const token = db.getGroupToken(groupId);
-        if (!token) {
-          return message.reply("⚠️ Error: Este grupo no tiene un token de seguridad generado.");
-        }
-
-        await message.reply(
-          `💡 *Panel de Ideas - ${group.group_name}*\n\n` +
-          `Entren acá para ver todas las ideas y sus votos:\n👉 ${baseUrl}/ideas/${groupId}\n\n` +
-          `_(Nota: Se requiere la llave de acceso enviada al administrador)_`
-        );
-
-        try {
-          const adminId = message.author || message.from;
-          await client.sendMessage(adminId,
-            `🔐 *Llave Maestra Privada*\n\n` +
-            `Entrá directo al panel de ideas de *${group.group_name}*:\n` +
-            `👉 ${baseUrl}/ideas/${groupId}?key=${token}\n\n` +
-            `Tu dispositivo va a recordar el acceso, no hace falta volver a ingresarla.\n\n` +
-            `Si te la piden igual, el token es:\n*${token}*\n\n` +
-            `⚠️ _No compartas este mensaje con nadie del grupo._`
-          );
-        } catch (error) {
-          console.error("❌ Error enviando la llave por privado:", error);
-          return message.reply("⚠️ No pude mandarte la llave por mensaje privado. ¿Me tenés bloqueado?");
-        }
-        return; // ya mandamos los dos mensajes (público + llave privada)
+        return mandarLlave(message, client, groupId, "ideas");
       }
 
       const ideas = db.getIdeasList(groupId);
@@ -1078,12 +1089,13 @@ async function handleCommand(message, client) {
       if (parts.length > 3) return message.reply("❓ Usá `/mbot live`, `/mbot live off` o `/mbot live reset`.");
       return live.comandoLive(message, client, arg);
     }
+    if (subcommand === "borrar") return borrarMisDatos(message, client, parts.slice(2).join(" ").toLowerCase());
 
     const UNKNOWN_MSG = `❓ ¡Epa! Ese comando no lo tengo en mi memoria. Usá \`/mbot help\` para ver mi manual de instrucciones.`;
 
     // parts = ["/mbot", subcommand, arg?] → length 2 = sin arg extra, 3 = con arg.
     const strictNoArg = ["status", "help", "add", "remove", "list", "stop", "time"];
-    const needsOneArg = ["lang", "use"];
+    const needsOneArg = ["lang", "use", "llave"];
     // frases: sin argumento consulta, con on/off cambia el estado.
     const optionalOneArg = ["clock", "freq", "phrase", "frases"];
 
@@ -1113,12 +1125,6 @@ async function handleCommand(message, client) {
       // los admins y los paneles del grupo, que ahí no aplican.
       if (esChatPrivado(message)) return message.reply(HELP_PRIVADO);
 
-      // En un grupo con las frases apagadas, el menú corto: el resto de los
-      // comandos ahí no responden, ofrecerlos sería mentir.
-      if (!esChatPrivado(message) && !db.isPhrasesEnabled(groupId)) {
-        return message.reply(HELP_FRASES_OFF);
-      }
-
       return message.reply(HELP_TEXT);
     }
 
@@ -1142,7 +1148,7 @@ async function handleCommand(message, client) {
       return message.reply(
         `📊 *¡Acá tenés el reporte de MotiBot!* 🚀\n\n` +
         `📍 Equipo: ${group.group_name}\n` +
-        `✨ Frases: ${db.isPhrasesEnabled(groupId) ? "prendidas" : "apagadas"}\n` +
+        `✨ Frases automáticas: ${db.isPhrasesEnabled(groupId) ? "prendidas" : "apagadas"}\n` +
         `🌍 Idioma: ${settings?.language === "en" ? "Inglés 🇬🇧" : "Español 🇦🇷"}\n` +
         `📚 Librería Custom: ${customStatus}\n` +
         `🕗 Reloj: Funcionando perfecto`
@@ -1204,8 +1210,8 @@ async function handleCommand(message, client) {
       if (!arg) {
         return message.reply(
           prendidas
-            ? "✨ Las frases están *prendidas*.\n\n_Para apagarlas:_ `/mbot phrase off`"
-            : "🔕 Las frases están *apagadas*.\n\n_Para prenderlas:_ `/mbot phrase on`"
+            ? "✨ Las frases automáticas están *prendidas*.\n\n_Para apagarlas:_ `/mbot phrase off`"
+            : "🔕 Las frases automáticas están *apagadas*.\n\n_Para prenderlas:_ `/mbot phrase on`"
         );
       }
 
@@ -1219,7 +1225,7 @@ async function handleCommand(message, client) {
 
       const encender = arg === "on";
       if (encender === prendidas) {
-        return message.reply(encender ? "ℹ️ Las frases ya estaban prendidas." : "ℹ️ Las frases ya estaban apagadas.");
+        return message.reply(encender ? "ℹ️ Las frases automáticas ya estaban prendidas." : "ℹ️ Las frases automáticas ya estaban apagadas.");
       }
 
       db.setPhrasesEnabled(groupId, encender);
@@ -1234,7 +1240,7 @@ async function handleCommand(message, client) {
         return message.reply(
           enPrivado
             ? `✨ Listo, te mando la frase del día todos los días a las ${settings?.send_time || "08:00"} hs.\n\n_Para dejar de recibirla:_ \`/mbot phrase off\``
-            : `✨ *¡Volví completo!*\n\nPaso todos los días a las ${settings?.send_time || "08:00"} hs con una frase, saludo los cumpleaños y escucho sus ideas.\n\nMenú: \`/mbot help\``
+            : `✨ *¡Frases automáticas prendidas!*\n\nVuelvo a pasar todos los días a las ${settings?.send_time || "08:00"} hs con una frase y a saludar los cumpleaños.\n\nMenú: \`/mbot help\``
         );
       }
 
@@ -1247,8 +1253,8 @@ async function handleCommand(message, client) {
       }
 
       return message.reply(
-        `🔕 *Frases apagadas.*\n\n` +
-        `Dejo de mandar la frase diaria, los cumpleaños y las ideas, y no respondo esos comandos.` +
+        `🔕 *Frases automáticas apagadas.*\n\n` +
+        `Dejo de mandar la frase diaria y los saludos de cumpleaños. Si me piden una frase, un sticker o lo que sea, respondo igual.` +
         `\n\n_Para volver atrás:_ \`/mbot phrase on\``
       );
     }
@@ -1331,7 +1337,7 @@ async function handleCommand(message, client) {
     }
 
     // ── 1. Valid endpoints ──
-    const validAdminCommands = ["add", "remove", "lang", "use", "clock", "freq", "list", "sync"];
+    const validAdminCommands = ["add", "remove", "lang", "use", "clock", "freq", "list", "llave"];
     
     if (!validAdminCommands.includes(subcommand)) {
       return message.reply(`❓ ¡Epa! Ese comando no lo tengo en mi memoria. Usá \`/mbot help\` para ver mi manual de instrucciones.`);
@@ -1352,7 +1358,7 @@ async function handleCommand(message, client) {
         const chat = await message.getChat();
         nombreChat = chat?.name || null;
       } catch (e) {
-        console.warn(`⚠️ No pude leer el nombre del chat ${groupId}:`, e.message);
+        console.warn(`⚠️ No pude leer el nombre del chat ${ocultarId(groupId)}:`, e.message);
       }
       // Plan B: el nombre directo del Store, sin pasar por getChat().
       if (!nombreChat) nombreChat = await nombreDelGrupo(client, groupId);
@@ -1406,9 +1412,9 @@ async function handleCommand(message, client) {
           return message.reply(`⏳ ¡Paciencia! Ya estoy preparando la librería custom. Arrancamos el ${formatDate(settings.custom_start_date)}.`);
         }
 
-        const senderId = message.author || message.from;
-        const senderNumber = senderId.split('@')[0].split(':')[0];
-        if (SUPER_ADMINS.includes(senderNumber)) {
+        // esSuperAdmin y no el id crudo: escrito desde un @lid, el id no es el
+        // teléfono y el super admin no se reconocía.
+        if (await esSuperAdmin(message)) {
           db.activateCustomNow(groupId);
           const count = db.countCustomPhrases(groupId);
           return message.reply(
@@ -1510,73 +1516,25 @@ async function handleCommand(message, client) {
         return message.reply("🔒 ¡Alto ahí! Solo los admins pueden pedir la llave del panel.");
       }
 
-      // getTunnelUrl() lee la URL vigente del túnel (archivo .tunnel_url que
-      // actualiza tunnel.sh), no una env var congelada.
-      const baseUrl = getTunnelUrl();
-      if (!baseUrl) {
-        return message.reply("⚠️ Error de configuración: no hay URL de túnel disponible.");
-      }
-
-      const token = db.getGroupToken(groupId);
-      if (!token) {
-         return message.reply("⚠️ Error: Este grupo no tiene un token de seguridad generado.");
-      }
-
-      await message.reply(
-        `📚 *Panel de Gestión - ${group.group_name}*\n\n` +
-        `Entren acá para ver las frases:\n👉 ${baseUrl}/frases/${groupId}\n\n` +
-        `_(Nota: Se requiere la llave de acceso enviada al administrador)_`
-      );
-
-      try {
-        const adminId = message.author || message.from;
-        await client.sendMessage(adminId,
-          `🔐 *Llave Maestra Privada*\n\n` +
-          `Entrá directo al panel de *${group.group_name}*:\n` +
-          `👉 ${baseUrl}/frases/${groupId}?key=${token}\n\n` +
-          `Tu dispositivo va a recordar el acceso, no hace falta volver a ingresarla.\n\n` +
-          `Si te la piden igual, el token te lo mando en el mensaje de abajo, solo, para que lo copies fácil.\n\n` +
-          `⚠️ _No compartas estos mensajes con nadie del grupo._`
-        );
-        // El token va solo y sin formato: así se copia con un toque, sin
-        // arrastrar texto ni los asteriscos del negrita.
-        await client.sendMessage(adminId, token);
-      } catch (error) {
-        console.error("❌ Error enviando link privado:", error);
-        return message.reply("⚠️ No pude mandarte la llave por mensaje privado. ¿Me tenés bloqueado?");
-      }
-      return; // ya mandamos los dos mensajes arriba (público + token privado)
+      return mandarLlave(message, client, groupId, "frases");
     }
 
-    if (subcommand === "sync") {
-      const senderId = message.author || message.from;
-      const number = senderId.split('@')[0].split(':')[0];
-
-      if (!SUPER_ADMINS.includes(number)) {
-        return message.reply("⛔ Solo los super administradores pueden ejecutar la sincronización global.");
-      }
-
-      // require tardío (no al tope del archivo): index.js ya requiere este
-      // módulo, un require circular al tope devolvería un exports vacío.
-      const { syncGroups } = require("./index.js");
-      if (typeof syncGroups === 'function') {
-        await syncGroups();
-        const activeGroups = db.getActiveGroups();
-        return message.reply(
-          `🔄 *Sincronización completada*\n\n` +
-          `Grupos activos después de limpieza: ${activeGroups.length}\n` +
-          `Revisá la consola para ver los detalles de grupos removidos.`
-        );
-      } else {
-        return message.reply("⚠️ No se pudo ejecutar la sincronización. Intentá reiniciar el bot.");
-      }
+    // /mbot llave nueva → la llave vieja deja de abrir el panel (cookies
+    // guardadas incluidas). Al chat no va la llave, solo el aviso.
+    if (subcommand === "llave") {
+      if (arg !== "nueva") return message.reply(UNKNOWN_MSG);
+      const group = db.getGroup(groupId);
+      if (!group || !group.active) return message.reply("❌ ¡Todavía no me adoptaron!");
+      db.rotateGroupToken(groupId);
+      return mandarLlave(message, client, groupId, "frases",
+        "🔐 Llave del panel renovada. La anterior ya no abre nada: los admins tienen que pedirla de nuevo con `/mbot list`.");
     }
 
     return message.reply(`❓ ¡Epa! Ese comando no lo tengo en mi memoria. Usá \`/mbot help\` para ver mi manual de instrucciones.`);
     
   } catch (error) {
     // Tapando keys: /mbot llm api add lleva una y no puede terminar en un log.
-    console.error(`❌ Error fatal en handleCommand (Comando: ${require("./llm-api").taparKeys(message.body)}):`, error);
+    console.error(`❌ Error fatal en handleCommand (Comando: ${comandoParaLog(require("./llm-api").taparKeys(message.body))}):`, error);
     return message.reply("⚠️ ¡Uy! Me tropecé con un cable interno procesando eso. Denme unos minutos que me reinicio.");
   }
 }
@@ -1832,7 +1790,7 @@ async function handleReaction(reaction, client) {
       const poll = polls.find((p) => candidatos.includes(p.msg_id));
       if (!poll || !puedeSincronizar(poll.msg_id)) return;
 
-      console.log(`👍 Reacción en ${chatId} → sincronizo listado ${poll.msg_id}`);
+      console.log(`👍 Reacción en ${ocultarId(chatId)} → sincronizo listado ${poll.msg_id}`);
       await sincronizarVotosConEspera(client, poll);
       return;
     }

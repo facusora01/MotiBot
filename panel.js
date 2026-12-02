@@ -19,8 +19,8 @@ const AYUDA = `
 ▸ \`/admin say <n> <texto>\` — mandar un mensaje al grupo
 
 *🔕 Frases del grupo*
-▸ \`/admin phrase off <n>\` — apagar frases, cumples e ideas
-▸ \`/admin phrase on <n>\` — volver al MotiBot completo
+▸ \`/admin phrase off <n>\` — apagar la frase diaria y los saludos de cumple
+▸ \`/admin phrase on <n>\` — volver a prenderlos
 ▸ \`/admin phrase\` — ver qué grupos tienen las frases apagadas
 
 _Los admins de cada grupo también lo manejan con_ \`/mbot phrase on|off\`_._
@@ -217,7 +217,7 @@ async function comandoBorrar(message, arg, confirmacion) {
   }
 
   db.deleteGroupCompleto(grupo.group_id);
-  console.warn(`🗑️ Grupo borrado desde el panel: ${grupo.group_name} (${grupo.group_id})`);
+  console.warn(`🗑️ Chat borrado desde el panel: ${require("./log-privado").chatParaLog(grupo.group_id, grupo.group_name)}`);
 
   return message.reply(
     `🗑️ Borré *${grupo.group_name}* y todos sus datos.\n\n_Ojo: los números de \`/admin groups\` se corrieron._`
@@ -247,6 +247,11 @@ async function comandoDecir(message, client, arg, texto) {
   if (!texto || !texto.trim()) {
     return message.reply("❌ Falta el mensaje.\n\n`/admin say <n> <texto>`");
   }
+  // Lo que manda el bot vuelve por message_create como mensaje propio: un
+  // texto que empieza con "/" se ejecutaría como comando del bot en ese grupo.
+  if (texto.trim().startsWith("/")) {
+    return message.reply("❌ El mensaje no puede empezar con `/`: el bot lo tomaría como un comando.");
+  }
 
   try {
     await client.sendMessage(grupo.group_id, texto.trim());
@@ -258,8 +263,8 @@ async function comandoDecir(message, client, arg, texto) {
   return message.reply(`✅ Enviado a *${grupo.group_name}*.`);
 }
 
-// Apagar las frases deja al grupo sin frase diaria, cumples ni ideas, y
-// MotiBot ignora esos comandos ahí.
+// Apagar las frases deja al grupo sin frase diaria ni saludos de cumple; lo
+// que se le pide al bot sigue andando.
 async function comandoFrases(message, partes) {
   const accion = (partes[0] || "").toLowerCase();
 
@@ -289,13 +294,13 @@ async function comandoFrases(message, partes) {
     const s = db.getGroupSettings(grupo.group_id);
     return message.reply(
       `✅ Frases *prendidas* en *${grupo.group_name}*.\n\n` +
-      `Vuelve todo: frase diaria a las ${s?.send_time || "08:00"} hs, cumpleaños, ideas y los comandos de siempre.`
+      `Vuelven la frase diaria a las ${s?.send_time || "08:00"} hs y los saludos de cumpleaños.`
     );
   }
 
   return message.reply(
     `🔕 Frases *apagadas* en *${grupo.group_name}*.\n\n` +
-    `Se apagan la frase diaria, los cumpleaños, las ideas y todos esos comandos: si alguien los usa ahí, ni contesto.\n\n` +
+    `Se apagan la frase diaria y los saludos de cumpleaños. Si le piden una frase, un sticker o lo que sea, el bot responde igual.\n\n` +
     `_Para revertirlo:_ \`/admin phrase on ${n}\``
   );
 }
