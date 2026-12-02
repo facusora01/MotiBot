@@ -1,5 +1,23 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Cola de stickers
+
+**Qué se hizo.** Antes, si llegaba un pedido mientras se armaba otro sticker,
+contestaba "probá en un ratito" y lo descartaba. Ahora queda en una cola (de a
+uno, en orden, hasta 10 esperando) y el bot contesta enseguida: "Te anoté en
+la cola: estás 2°. Te lo mando en unos 40 segundos". La estimación usa un
+promedio móvil de lo que tardan los stickers que pasan por ffmpeg (arranca
+en 20 s), menos lo que ya lleva el que se está armando. En la cola solo queda
+el mensaje: el archivo se baja recién cuando le toca, para no juntar videos
+en memoria. El chequeo de memoria libre se hace al arrancar cada uno.
+
+**Decisión de Facu.** Cola con posición y tiempo estimado, en vez de rechazar.
+
+**Qué se probó.** `npm test`: tres tareas salen en orden, de a una, y avisan
+la posición a las que esperan.
+
+**Qué no se probó.** Dos pedidos reales a la vez en WhatsApp.
+
 ## 2026-12-02 — Stickers de hasta 10 s
 
 **Qué se hizo.** Los stickers animados (con o sin audio) salían cortados a

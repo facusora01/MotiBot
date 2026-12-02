@@ -700,7 +700,9 @@ async function atenderSticker(message) {
       console.log("   ↳ grupo no adoptado");
       return conTimeout(message.reply("❌ ¡Todavía no me adoptaron en este equipo!\nAlguien con permisos tiene que usar `/mbot add`."), REPLY_TIMEOUT, "respuesta de sticker");
     }
-    const r = await sticker.comandoSticker(message);
+    const r = await sticker.comandoSticker(message, {
+      avisar: (texto) => conTimeout(message.reply(texto), REPLY_TIMEOUT, "aviso de la cola").catch(() => {}),
+    });
     console.log(`   ↳ ${r.webp ? `sticker ${r.animado ? "animado" : "estático"}${r.audio ? " + audio" : ""}${r.stickerAudio ? " + audio original" : ""}` : "sin sticker"}${r.texto ? ` / ${r.texto.split("\n")[0]}` : ""}`);
     if (r.webp) {
       // Sticker con sonido: el audio no va adentro del WebP sino como un
