@@ -180,6 +180,12 @@ async function comandoSticker(message) {
     console.log(`   ↳ bloques: ${JSON.stringify(resumen)} no-ANMF: ${bloques.filter((x) => !x.startsWith("ANMF")).join(" ")}`);
     console.log(`   ↳ stickerAudio: ${resumenAudio(d.stickerAudio)}`);
     if (d.stickerAudio) console.log(`   ↳ bajada del audio: ${await probarAudio(fuente.client.pupPage, d.stickerAudio)}`);
+    // Un sticker se rehace tal cual (animación y sonido incluidos): solo
+    // cambia el nombre a Motibot. ffmpeg no lee WebP animado, y así el audio
+    // es el mismo que subió el que lo creó.
+    if (fuente.type === "sticker" && tipoBase(media.mimetype) === "image/webp") {
+      return { webp: media.data, animado: Boolean(d.isAnimated), stickerAudio: d.stickerAudio || null };
+    }
     if (!DEMUXER[tipoBase(media.mimetype)]) return { texto: "❌ Solo puedo hacer stickers de fotos, videos y GIFs." };
     return await armarSticker(media, { sonido: true });
   } catch (e) {
