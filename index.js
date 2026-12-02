@@ -650,9 +650,12 @@ async function atenderSticker(message) {
   if (yaProcesado(msgId)) return;
 
   try {
-    const grupo = db.getGroup(message.fromMe ? message.to : message.from);
-    if (!grupo || !grupo.active) return;
+    const chat = message.fromMe ? message.to : message.from;
+    console.log(`\n🖼️ [${new Date().toLocaleTimeString("es-AR")}] Sticker pedido en ${chat}: "${message.body}"`);
+    const grupo = db.getGroup(chat);
+    if (!grupo || !grupo.active) return console.log("   ↳ grupo no adoptado, no contesto");
     const r = await sticker.comandoSticker(message);
+    console.log(`   ↳ ${r.webp ? `sticker ${r.animado ? "animado" : "estático"}${r.audio ? " + audio" : ""}` : "sin sticker"}${r.texto ? ` / ${r.texto.split("\n")[0]}` : ""}`);
     if (r.webp) {
       const media = new MessageMedia("image/webp", r.webp, "motibot.webp");
       await conTimeout(message.reply(media, undefined, {

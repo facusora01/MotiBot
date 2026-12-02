@@ -49,7 +49,7 @@ setInterval(() => {
 const PALABRAS_COMANDO = new Set([
   "help", "status", "time", "add", "remove", "lang", "use", "clock", "freq",
   "list", "sync", "stop", "phrase", "frases", "live", "llm", "modelos",
-  "new", "birthday", "idea", "ideas", "admin", "image", "imagen",
+  "new", "birthday", "idea", "ideas", "admin", "image", "imagen", "sticker",
   // Los mismos en inglés (ver comandos-en.js).
   ...require("./comandos-en").PALABRAS_EN,
 ]);
