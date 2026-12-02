@@ -1,5 +1,19 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Stickers 1:1, recortados al centro
+
+**Qué se hizo.** Una foto o video que no era cuadrado se achicaba hasta entrar
+en 512x512 y el resto quedaba transparente, así que el sticker se veía chico.
+Ahora se escala hasta cubrir 512x512 y se recorta al centro (`sticker.js`,
+`AJUSTE`): llena todo el sticker.
+
+**Decisión de Facu.** Relación 1:1 llenando el cuadro, aunque se pierdan los
+bordes de las fotos verticales u horizontales.
+
+**Qué se probó.** Una imagen 1280x720 sale en 512x512; `npm test` pasa.
+
+**Qué no se probó.** Un sticker real en WhatsApp.
+
 ## 2026-12-02 — Cola de stickers
 
 **Qué se hizo.** Antes, si llegaba un pedido mientras se armaba otro sticker,
