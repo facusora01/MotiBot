@@ -341,4 +341,4 @@ async function handleAdminPanel(message, client) {
   return message.reply(`❓ No conozco \`/admin ${sub}\`.\n\n${AYUDA}`);
 }
 
-module.exports = { handleAdminPanel, AYUDA };
+module.exports = { handleAdminPanel, AYUDA, recuperarNombres };
