@@ -1,5 +1,19 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Video sin sonido ya no da sticker "con sonido" mudo
+
+**Qué se hizo.** Facu encontró que un video sin sonido salía como sticker con
+sonido, pero sin sonar. Causa: el video traía la pista de audio en silencio,
+y solo se descartaba el audio si no había pista. Ahora `sticker.js` mide el
+pico con `volumedetect` antes de codificar y, si está por debajo de -60 dB
+(`SILENCIO_DB`), manda el sticker sin audio.
+
+**Qué se probó.** `npm test`, con un caso nuevo: video con pista `anullsrc`
+sale animado y sin audio.
+
+**Qué no se probó.** El video real que falló, ni un GIF (los GIF de WhatsApp
+llegan como mp4 sin pista, así que ya salían sin audio).
+
 ## 2026-12-02 — Stickers 1:1, recortados al centro
 
 **Qué se hizo.** Una foto o video que no era cuadrado se achicaba hasta entrar

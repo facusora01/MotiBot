@@ -1067,6 +1067,10 @@ async function testsSticker() {
     chequear(esWebp(e.webp) && !animada(e.webp) && Buffer.from(e.webp, "base64").length <= 100 * 1024, "foto → sticker estático");
     const a = await sticker.armarSticker({ mimetype: "video/mp4", data: mudo }, { sonido: true });
     chequear(esWebp(a.webp) && animada(a.webp) && !a.audio, "video mudo → animado, sin audio");
+    const callado = generar("d.mp4", ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=25", "-f", "lavfi", "-i", "anullsrc=r=48000",
+      "-t", "3", "-pix_fmt", "yuv420p", "-shortest"]);
+    const c = await sticker.armarSticker({ mimetype: "video/mp4", data: callado }, { sonido: true });
+    chequear(animada(c.webp) && !c.audio, "video con pista de audio en silencio → animado, sin audio");
     const s = await sticker.armarSticker({ mimetype: "video/mp4", data: conAudio }, { sonido: true });
     // Un video de 12 s se corta en 10 s, el tope de WhatsApp: ni más, ni menos.
     const ogg = Buffer.from(s.audio || "", "base64");
