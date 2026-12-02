@@ -712,6 +712,7 @@ async function atenderSticker(message) {
         try {
           extra = { stickerAudio: await conTimeout(subirAudio(r.audio), 60000, "subida del audio") };
           console.log(`   ↳ audio subido: ${sticker.resumenAudio(extra.stickerAudio)}`);
+          console.log(`   ↳ bajada del audio subido: ${await sticker.probarAudio(client.pupPage, extra.stickerAudio)}`);
         } catch (e) {
           console.error("❌ No pude subir el audio del sticker:", e.message);
         }
@@ -742,6 +743,13 @@ async function processMessage(message) {
 
   // Una imagen que mandó el bot vuelve por acá con su id completo: se
   // registra para poder borrarla con /mbot image delete.
+  // Diagnóstico de stickers con sonido: qué quedó en el sticker que mandó el
+  // bot (nombres de campos, sin valores).
+  if (message.fromMe && message.type === "sticker" && message._data?.stickerAudio) {
+    const sa = message._data.stickerAudio;
+    console.log(`   ↳ sticker enviado, stickerAudio: ${Object.keys(sa).map((k) => `${k}:${sa[k] == null || sa[k] === "" ? "VACÍO" : typeof sa[k]}`).join(",")}`);
+  }
+
   if (message.fromMe && message.type === "image" && live.esRespuestaLLM(live.textoDeMensaje(message))) {
     live.registrarImagenEnviada(message, message.to);
     return;

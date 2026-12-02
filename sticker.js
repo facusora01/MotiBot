@@ -179,6 +179,7 @@ async function comandoSticker(message) {
     for (const x of bloques) { const k = x.split(":")[0]; resumen[k] = (resumen[k] || 0) + 1; }
     console.log(`   ↳ bloques: ${JSON.stringify(resumen)} no-ANMF: ${bloques.filter((x) => !x.startsWith("ANMF")).join(" ")}`);
     console.log(`   ↳ stickerAudio: ${resumenAudio(d.stickerAudio)}`);
+    if (d.stickerAudio) console.log(`   ↳ bajada del audio: ${await probarAudio(fuente.client.pupPage, d.stickerAudio)}`);
     if (!DEMUXER[tipoBase(media.mimetype)]) return { texto: "❌ Solo puedo hacer stickers de fotos, videos y GIFs." };
     return await armarSticker(media, { sonido: true });
   } catch (e) {
@@ -198,4 +199,27 @@ function resumenAudio(a) {
     `ruta=${String(a.directPath || "").slice(0, 22)} mms3=${String(a.deprecatedMms3Url || "").replace(/^https?:\/\/[^/]+/, "").slice(0, 22)}`;
 }
 
-module.exports = { resumenAudio, armarSticker, comandoSticker, esPedidoDeSticker, NOMBRE, USO };
+// Diagnóstico: baja y desencripta el audio de un sticker en memoria, como
+// audio y como nota de voz, y dice si salió un ogg. Nada se guarda.
+function probarAudio(pupPage, sa) {
+  return pupPage.evaluate(async (sa) => {
+    const res = [];
+    for (const type of ["audio", "ptt"]) {
+      try {
+        const buf = await window.require("WAWebDownloadManager").downloadManager.downloadAndMaybeDecrypt({
+          directPath: sa.directPath, encFilehash: sa.encFilehash, filehash: sa.filehash,
+          mediaKey: sa.mediaKey, mediaKeyTimestamp: sa.mediaKeyTimestamp, type, mimetype: sa.mimetype,
+          signal: AbortSignal.timeout(20000),
+          downloadQpl: { addAnnotations() { return this; }, addPoint() { return this; } },
+        });
+        const b = new Uint8Array(buf);
+        res.push(`${type}: ok ${b.length} bytes, ${String.fromCharCode(...b.slice(0, 4))}`);
+      } catch (e) {
+        res.push(`${type}: falló (${String(e?.message || e).slice(0, 60)})`);
+      }
+    }
+    return res.join(" | ");
+  }, sa).catch((e) => `no pude probar: ${e.message}`);
+}
+
+module.exports = { probarAudio, resumenAudio, armarSticker, comandoSticker, esPedidoDeSticker, NOMBRE, USO };
