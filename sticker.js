@@ -165,6 +165,19 @@ async function comandoSticker(message) {
     const media = await require("./archivos").bajar(fuente);
     if (!media) return { texto: "❌ No pude bajar ese archivo. Probá mandarlo de nuevo." };
     console.log(`   ↳ bajado: ${media.mimetype}, cabecera ${Buffer.from(media.data.slice(0, 24), "base64").toString("hex")}`);
+    // Diagnóstico de stickers con sonido: bloques del RIFF (nombre y tamaño,
+    // nunca el contenido) y los nombres de los campos del mensaje.
+    const b = Buffer.from(media.data, "base64");
+    const bloques = [];
+    for (let i = 12; i + 8 <= b.length && bloques.length < 400; ) {
+      const n = b.readUInt32LE(i + 4);
+      bloques.push(`${b.toString("latin1", i, i + 4)}:${n}`);
+      i += 8 + n + (n % 2);
+    }
+    const resumen = {};
+    for (const x of bloques) { const k = x.split(":")[0]; resumen[k] = (resumen[k] || 0) + 1; }
+    console.log(`   ↳ bloques: ${JSON.stringify(resumen)} no-ANMF: ${bloques.filter((x) => !x.startsWith("ANMF")).join(" ")}`);
+    console.log(`   ↳ campos: ${Object.keys(d).join(",")}`);
     if (!DEMUXER[tipoBase(media.mimetype)]) return { texto: "❌ Solo puedo hacer stickers de fotos, videos y GIFs." };
     return await armarSticker(media, { sonido: true });
   } catch (e) {
