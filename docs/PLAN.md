@@ -16,6 +16,8 @@
   Cuadrados 1:1, recortados al centro.
   Animación y audio de hasta 10 s (antes se cortaban en 4,8 s). Cola de
   pedidos: el que espera recibe su posición y el tiempo estimado.
+- Pedido de crédito en el README (2026-12-02): se agradece mencionar a
+  facusora01; la licencia sigue siendo MIT.
 
 ## En curso
 

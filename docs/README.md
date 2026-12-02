@@ -43,3 +43,8 @@ que importan para retomarlo.
   la baja, el LLM y el botón de pánico.
 - **Repo público.** Secretos y teléfonos solo en `.env`. Los logs de Actions
   son públicos: no se imprime la URL del túnel ni nada sensible.
+- **Licencia MIT, crédito pedido y no exigido.** El README pide una mención a
+  facusora01 a quien use el bot, pero la licencia sigue siendo MIT estándar.
+  Se descartó AGPL con atribución obligatoria (sección 7b) para no espantar a
+  quien lo quiera usar, y una MIT con cláusula agregada porque deja de ser
+  estándar.

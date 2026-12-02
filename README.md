@@ -373,3 +373,15 @@ LLMs (protocolo, respuestas y código prohibido).
   pierde la sesión (logout) y no logra recuperarse tras varios reinicios, se
   auto-limpia y vuelve a pedir QR/pairing — no hace falta borrar nada a mano.
 - `motivacional.db` (SQLite) tampoco se versiona; se crea sola al arrancar.
+
+---
+
+## Licencia y crédito
+
+MotiBot se publica bajo la licencia [MIT](LICENSE): podés usarlo, modificarlo y
+distribuirlo libremente, manteniendo el aviso de copyright.
+
+Si usás MotiBot o lo tomás de base para tu propio bot, se agradece que lo
+menciones: "Basado en MotiBot, de
+[facusora01](https://github.com/facusora01)". No es obligatorio, pero ayuda
+a que el proyecto siga.

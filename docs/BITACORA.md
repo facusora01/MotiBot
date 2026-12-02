@@ -1,5 +1,17 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Pedido de crédito en el README
+
+**Qué se hizo.** Sección "Licencia y crédito" al final del README: el proyecto
+es MIT y se agradece que quien lo use mencione "Basado en MotiBot, de
+facusora01". No cambia la licencia.
+
+**Decisión de Facu.** Pedir el crédito sin exigirlo. Se evaluó AGPL-3.0 con un
+término de atribución (sección 7b), que sí obliga, y se descartó para no
+frenar a quien lo quiera usar.
+
+**Qué se probó.** Nada que probar: solo texto.
+
 ## 2026-12-02 — Video sin sonido ya no da sticker "con sonido" mudo
 
 **Qué se hizo.** Facu encontró que un video sin sonido salía como sticker con
