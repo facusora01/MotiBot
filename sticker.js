@@ -177,7 +177,16 @@ async function comandoSticker(message) {
     const resumen = {};
     for (const x of bloques) { const k = x.split(":")[0]; resumen[k] = (resumen[k] || 0) + 1; }
     console.log(`   ↳ bloques: ${JSON.stringify(resumen)} no-ANMF: ${bloques.filter((x) => !x.startsWith("ANMF")).join(" ")}`);
-    console.log(`   ↳ campos: ${Object.keys(d).join(",")}`);
+    // Forma de stickerAudio: nombres y tipos, nunca valores (hay claves de
+    // desencriptado adentro).
+    const forma = (v, prof = 0) => {
+      if (v == null) return String(v);
+      if (typeof v !== "object") return `${typeof v}${typeof v === "string" ? `(${v.length})` : ""}`;
+      if (prof > 2) return "{…}";
+      const ks = Object.keys(v).slice(0, 40);
+      return `{${ks.map((k) => `${k}:${forma(v[k], prof + 1)}`).join(",")}}`;
+    };
+    console.log(`   ↳ stickerAudio: ${forma(d.stickerAudio)} emojis: ${forma(d.emojis)}`);
     if (!DEMUXER[tipoBase(media.mimetype)]) return { texto: "❌ Solo puedo hacer stickers de fotos, videos y GIFs." };
     return await armarSticker(media, { sonido: true });
   } catch (e) {
