@@ -11,6 +11,13 @@ que importan para retomarlo.
 
 ## Decisiones de diseño
 
+- **Los archivos de la gente nunca se guardan (regla de Facu, 2026-12-01).**
+  Fotos, videos, audios y documentos se usan y se descartan: nada a la base,
+  nada a disco que quede. `archivos.js` solo anota la referencia en memoria y
+  baja el archivo cuando hace falta. `sticker.js` lo escribe en una carpeta
+  temporal en RAM (`/dev/shm`) que se borra al terminar, y al arrancar borra
+  restos de una conversión cortada. Cualquier feature nueva con archivos
+  tiene que cumplir esto.
 - **Granos va aparte (2026-12-01).** Pizarra, alertas, precio, carry y la
   historia de Matba Rofex se fueron al repo `motibot-granos`. MotiBot quedó
   solo con lo social. Motivo: dos productos distintos con públicos distintos.
