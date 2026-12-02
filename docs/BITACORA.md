@@ -40,6 +40,13 @@ de la librería fallaba con los videos (error "t" de la página): ahora se usa
 detalle no entraba en 500 KB ni con la calidad al mínimo: ahora también se
 bajan los fps (15 → 6) y, en el último intento, la duración (6 → 3 s).
 
+Archivos: por pedido de Facu, nunca se guardan. El temporal de ffmpeg va a
+`/dev/shm` (RAM) y se limpian restos al arrancar. Facu marcó el riesgo de
+memoria (server con 1,8 GB y swap en uso): se midió ffmpeg con un video
+1080p, ~150 MB con hilos automáticos y ~55 MB con `-threads 1` (+1 s). Quedó
+`-threads 1`, una conversión a la vez y no se arranca con menos de 300 MB
+libres (`os.freemem()`, que en Linux es MemAvailable).
+
 **Por dónde seguir.** Probar los tres tipos en un grupo.
 
 ## 2026-12-01 — Borrado de los chats sin frases, y bot caído

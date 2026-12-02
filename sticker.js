@@ -78,7 +78,9 @@ async function armarSticker(media, { sonido = false } = {}) {
   const dir = await fs.mkdtemp(path.join(TEMP, PREFIJO));
   const src = path.join(dir, "in");
   const out = path.join(dir, "out.webp");
-  const leer = ["-protocol_whitelist", "file", "-f", demuxer, "-i", src];
+  // -threads 1 a la entrada y a la salida: un video 1080p pasa de ~150 MB a
+  // ~55 MB de RAM, a cambio de ~1 s más. El server tiene poca memoria.
+  const leer = ["-threads", "1", "-protocol_whitelist", "file", "-f", demuxer, "-i", src, "-threads", "1"];
 
   try {
     await fs.writeFile(src, entrada);
@@ -130,9 +132,13 @@ function esPedidoDeSticker(message) {
   return /^\/mbot\s+sticker(\s|$)/i.test(String(message.body || "").trim());
 }
 
-// ponytail: tope global de conversiones a la vez, por grupo si hiciera falta.
+// Una conversión a la vez y solo con memoria libre: el pico es ~130 MB
+// (ffmpeg ~55, el archivo en /dev/shm hasta 16, y la copia en base64 y en
+// Buffer que tiene node). Si el server anda justo, se avisa en vez de
+// empujarlo a swap o a que el OOM killer mate algo.
+const MIN_LIBRE = 300 * 1024 * 1024;
 let enCurso = 0;
-const MAX_EN_CURSO = 2;
+const MAX_EN_CURSO = 1;
 
 // Devuelve { texto } o { webp, audio? }. Lo manda index.js.
 async function comandoSticker(message) {
@@ -148,7 +154,7 @@ async function comandoSticker(message) {
   }
   if (!fuente) return { texto: USO };
 
-  if (enCurso >= MAX_EN_CURSO) return { texto: "⏳ Estoy armando otros stickers, probá en un ratito." };
+  if (enCurso >= MAX_EN_CURSO || os.freemem() < MIN_LIBRE) return { texto: "⏳ Estoy armando otros stickers, probá en un ratito." };
   enCurso++;
   try {
     if (fuente._data?.size > MAX_ENTRADA) return { texto: "❌ Ese archivo es muy pesado. Probá con uno de menos de 16 MB." };
