@@ -156,34 +156,15 @@ async function comandoSticker(message) {
   }
   if (!fuente) return { texto: USO };
 
-  // Qué tipo de mensaje es (sin contenido): para ver cómo arma WhatsApp los
-  // stickers con sonido que manda la gente.
   const d = fuente._data || {};
-  console.log(`   ↳ fuente: type=${fuente.type} mimetype=${d.mimetype} size=${d.size} ` +
-    Object.keys(d).filter((k) => d[k] === true).join(","));
 
   if (enCurso >= MAX_EN_CURSO || os.freemem() < MIN_LIBRE) return { texto: "⏳ Estoy armando otros stickers, probá en un ratito." };
   enCurso++;
   try {
-    if (fuente._data?.size > MAX_ENTRADA) return { texto: "❌ Ese archivo es muy pesado. Probá con uno de menos de 16 MB." };
+    if (d.size > MAX_ENTRADA) return { texto: "❌ Ese archivo es muy pesado. Probá con uno de menos de 16 MB." };
     // La bajada de archivos.js: la de la librería falla con algunos videos.
     const media = await require("./archivos").bajar(fuente);
     if (!media) return { texto: "❌ No pude bajar ese archivo. Probá mandarlo de nuevo." };
-    console.log(`   ↳ bajado: ${media.mimetype}, cabecera ${Buffer.from(media.data.slice(0, 24), "base64").toString("hex")}`);
-    // Diagnóstico de stickers con sonido: bloques del RIFF (nombre y tamaño,
-    // nunca el contenido) y los nombres de los campos del mensaje.
-    const b = Buffer.from(media.data, "base64");
-    const bloques = [];
-    for (let i = 12; i + 8 <= b.length && bloques.length < 400; ) {
-      const n = b.readUInt32LE(i + 4);
-      bloques.push(`${b.toString("latin1", i, i + 4)}:${n}`);
-      i += 8 + n + (n % 2);
-    }
-    const resumen = {};
-    for (const x of bloques) { const k = x.split(":")[0]; resumen[k] = (resumen[k] || 0) + 1; }
-    console.log(`   ↳ bloques: ${JSON.stringify(resumen)} no-ANMF: ${bloques.filter((x) => !x.startsWith("ANMF")).join(" ")}`);
-    console.log(`   ↳ stickerAudio: ${resumenAudio(d.stickerAudio)}`);
-    if (d.stickerAudio) console.log(`   ↳ bajada del audio: ${await probarAudio(fuente.client.pupPage, d.stickerAudio)}`);
     // Un sticker se rehace tal cual (animación y sonido incluidos): solo
     // cambia el nombre a Motibot. ffmpeg no lee WebP animado, y así el audio
     // es el mismo que subió el que lo creó.
@@ -200,59 +181,4 @@ async function comandoSticker(message) {
   }
 }
 
-// Para comparar el audio de un sticker con sonido con el que sube el bot:
-// tipo, duración, tamaño y el principio de la ruta (dice el tipo de media),
-// nunca las claves.
-function resumenAudio(a) {
-  if (!a) return String(a);
-  return `mimetype=${a.mimetype} duration=${a.duration}(${typeof a.duration}) size=${a.size} ` +
-    `ruta=${String(a.directPath || "").slice(0, 22)} mms3=${String(a.deprecatedMms3Url || "").replace(/^https?:\/\/[^/]+/, "").slice(0, 22)}`;
-}
-
-// Diagnóstico: baja y desencripta el audio de un sticker en memoria, como
-// audio y como nota de voz, y dice si salió un ogg. Nada se guarda.
-function probarAudio(pupPage, sa) {
-  return pupPage.evaluate(async (sa) => {
-    const res = [];
-    for (const type of ["audio", "ptt"]) {
-      try {
-        const buf = await window.require("WAWebDownloadManager").downloadManager.downloadAndMaybeDecrypt({
-          directPath: sa.directPath, encFilehash: sa.encFilehash, filehash: sa.filehash,
-          mediaKey: sa.mediaKey, mediaKeyTimestamp: sa.mediaKeyTimestamp, type, mimetype: sa.mimetype,
-          signal: AbortSignal.timeout(20000),
-          downloadQpl: { addAnnotations() { return this; }, addPoint() { return this; } },
-        });
-        const b = new Uint8Array(buf);
-        // Encabezado opus (solo formato): canales, pre-skip, frecuencia, y el
-        // vendor de OpusTags.
-        const txt = String.fromCharCode(...b.slice(0, 200));
-        const h = txt.indexOf("OpusHead");
-        const dv = new DataView(buf);
-        const head = h < 0 ? "sin OpusHead" :
-          `v${b[h + 8]} ch=${b[h + 9]} preskip=${dv.getUint16(h + 10, true)} hz=${dv.getUint32(h + 12, true)} gain=${dv.getInt16(h + 16, true)} map=${b[h + 18]}`;
-        const t = txt.indexOf("OpusTags");
-        const vendor = t < 0 ? "?" : txt.substr(t + 12, Math.min(dv.getUint32(t + 8, true), 40));
-        // Páginas ogg: cantidad y granule de la última (duración real).
-        let paginas = 0;
-        for (let i = 0; i + 4 <= b.length; i++) if (b[i] === 79 && b[i + 1] === 103 && b[i + 2] === 103 && b[i + 3] === 83) paginas++;
-        // Duración real: granule de la última página menos el pre-skip. Y el
-        // TOC del primer paquete de audio (config 0-11 SILK, 12-15 híbrido,
-        // 16-31 CELT; dice modo, ancho de banda y largo de cuadro).
-        let ultima = -1, tercera = -1, n = 0;
-        for (let i = 0; i + 4 <= b.length; i++) {
-          if (b[i] === 79 && b[i + 1] === 103 && b[i + 2] === 103 && b[i + 3] === 83) { ultima = i; if (++n === 3) tercera = i; }
-        }
-        const gran = ultima >= 0 ? Number(dv.getBigUint64(ultima + 6, true)) : 0;
-        const preskip = h >= 0 ? dv.getUint16(h + 10, true) : 0;
-        let toc = "?";
-        if (tercera >= 0) { const segs = b[tercera + 26]; const t0 = b[tercera + 27 + segs]; toc = `config=${t0 >> 3} stereo=${(t0 >> 2) & 1} code=${t0 & 3}`; }
-        res.push(`${type}: ok ${b.length} bytes, ${head}, vendor="${vendor}", páginas=${paginas}, dur=${((gran - preskip) / 48000).toFixed(3)}s, ${toc}`);
-      } catch (e) {
-        res.push(`${type}: falló (${String(e?.message || e).slice(0, 60)})`);
-      }
-    }
-    return res.join(" | ");
-  }, sa).catch((e) => `no pude probar: ${e.message}`);
-}
-
-module.exports = { probarAudio, resumenAudio, armarSticker, comandoSticker, esPedidoDeSticker, NOMBRE, USO };
+module.exports = { armarSticker, comandoSticker, esPedidoDeSticker, NOMBRE, USO };

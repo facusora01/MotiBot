@@ -1,62 +1,59 @@
 # Bitácora de MotiBot
 
-## 2026-12-01 — Stickers
+## 2026-12-01/02 — Stickers (`/mbot sticker`)
 
-**Qué se hizo.** `/mbot sticker` en `sticker.js`: con una foto, video o GIF
-de epígrafe, o respondiendo a uno. Foto da sticker estático; video o GIF da
-sticker animado (6 s, 15 fps); `/mbot sticker sound` además manda el audio
-del video como nota de voz. Todos salen con nombre y autor "Motibot".
+**Qué se hizo.** Un solo comando, `/mbot sticker`, de epígrafe en una foto,
+video o GIF, o respondiendo a uno. Todos salen con nombre y autor "Motibot".
+- Foto → sticker estático. Video o GIF mudo → sticker animado.
+- Video con audio → sticker animado **con sonido**, como los de WhatsApp
+  (ícono de mute, suena al tocarlo).
+- Respondiendo a un sticker → el mismo sticker como Motibot, con su
+  animación y su sonido (sin pasar por ffmpeg).
 
-**Decisiones.**
-- No se usa el conversor de WhatsApp Web (`WAWebImageUtils.toWebpSticker`),
-  que deja el recuadro blanco. ffmpeg arma el WebP 512x512 con fondo
-  transparente y whatsapp-web.js lo manda tal cual, solo con el EXIF.
-- WhatsApp no tiene stickers con sonido: el "sticker con sonido" es el
-  sticker animado y atrás una nota de voz.
-- ffmpeg viene de `ffmpeg-static` (el server no tiene ffmpeg). Se puede pisar
-  con `FFMPEG_PATH`.
-- ffmpeg lee archivos de cualquiera: el demuxer va fijo por mimetype y solo
-  se permite el protocolo `file`, para que un video armado (playlist HLS) no
-  lea archivos del server. Máximo 16 MB, 30 s y 2 conversiones a la vez.
-- Solo en grupos adoptados, igual que `/mbot image`.
+**Cómo funcionan los stickers con sonido** (función nueva de WhatsApp, sin
+documentar ni soporte en whatsapp-web.js; se averiguó con logs y leyendo el
+código de WA Web). El audio no va dentro del WebP: es un adjunto aparte que
+viaja en el campo `stickerAudio` del mismo mensaje (en el proto,
+`stickerMessage.audioMessage`). El bot sube el ogg con `processMediaData` de
+la página y manda el sticker con `options.extra = { stickerAudio }`.
+Android solo reproduce el audio si dura **menos de 5 s**: con 5 s justos
+mostraba "Couldn't play sticker sound". Se corta en 4,8 s, opus mono 48 kHz,
+perfil voz, 32 kbps (no se aisló si importó la duración o la codificación).
+`duration` va como número.
 
-**Qué se probó.** `npm test` pasa con un test nuevo que arma los tres tipos
-con archivos generados por ffmpeg: la foto sale WebP estático de menos de
-100 KB, el video mudo sale animado sin audio, el video con audio sale
-animado con un ogg/opus, y un formato fuera de la lista no llega a ffmpeg.
+**Otros arreglos en el camino.**
+- Parche de whatsapp-web.js 1.34.7 en `index.js` (`delete message.__x_id`,
+  PR #201923 de upstream): con WA Web actual fallaba el envío de toda media
+  que no fuera sticker, incluido `/mbot image`. Un test avisa si deja de
+  aplicar.
+- La bajada de la librería fallaba con videos: se usa `bajar()` de
+  `archivos.js`.
+- "sticker" en `PALABRAS_COMANDO` de `live.js`, si no con el modo live
+  prendido "@MotiBot sticker" iba al LLM.
+- Videos con mucho detalle: se bajan calidad, fps (15 → 6) y duración hasta
+  entrar en 500 KB.
+- Grupo no adoptado: contesta en vez de callarse.
 
-**Qué no se probó.** Nada con WhatsApp real: ni el envío, ni que el nombre
-"Motibot" aparezca en el sticker, ni que se vea sin recuadro.
+**Decisiones de Facu.**
+- Nada del conversor de WhatsApp (recuadro blanco).
+- Un solo comando; el tipo sale del archivo.
+- Los archivos de la gente nunca se guardan: temporal en `/dev/shm` (RAM),
+  borrado al terminar y restos limpiados al arrancar.
+- Cuidar la memoria del server (1,8 GB): ffmpeg con `-threads 1` (~55 MB en
+  vez de ~150 con un 1080p), una conversión a la vez, no arranca con menos de
+  300 MB libres.
 
-**Después del deploy.** WhatsApp volvió solo, sin escanear el QR. Al
-probarlo apareció un bug: "sticker" faltaba en `PALABRAS_COMANDO` de
-`live.js`, así que en un grupo con el modo live prendido "@MotiBot sticker"
-se iba al LLM como pregunta. Se sumó, con un test, y ahora cada pedido de
-sticker deja una línea en el log.
+**Qué se probó.** En el grupo TEST con WhatsApp real: sticker animado desde
+video, sticker con sonido desde video (suena en Android), y rehacer el
+sticker de Plankton con su sonido. `npm test` arma los tres tipos y chequea
+que el audio quede bajo 5 s.
 
-Probándolo en el grupo TEST salieron dos fallas más. `message.downloadMedia()`
-de la librería fallaba con los videos (error "t" de la página): ahora se usa
-`bajar()` de `archivos.js`, que ya andaba para el LLM. Y un video con mucho
-detalle no entraba en 500 KB ni con la calidad al mínimo: ahora también se
-bajan los fps (15 → 6) y, en el último intento, la duración (6 → 3 s).
+**Qué no se probó.** `/mbot image` después del parche de `__x_id`; sticker
+estático desde una foto con WhatsApp real; un sticker animado de la
+comunidad como entrada.
 
-Archivos: por pedido de Facu, nunca se guardan. El temporal de ffmpeg va a
-`/dev/shm` (RAM) y se limpian restos al arrancar. Facu marcó el riesgo de
-memoria (server con 1,8 GB y swap en uso): se midió ffmpeg con un video
-1080p, ~150 MB con hilos automáticos y ~55 MB con `-threads 1` (+1 s). Quedó
-`-threads 1`, una conversión a la vez y no se arranca con menos de 300 MB
-libres (`os.freemem()`, que en Linux es MemAvailable).
-
-El sticker animado ya sale, pero la nota de voz fallaba con "Data passed to
-getter must include an id property". Es un bug de whatsapp-web.js 1.34.7 con
-WA Web actual (issue #201921, arreglo en el PR #201923, sin publicar en npm):
-rompe el envío de toda media que no sea sticker, así que `/mbot image`
-probablemente también estaba roto. `index.js` mete el arreglo de una línea
-(`delete message.__x_id`) en el código que se inyecta en la página, y un
-test avisa si una actualización de la librería lo deja de aplicar.
-
-**Por dónde seguir.** Probar `/mbot sticker sound` y `/mbot image` en un
-grupo. Sacar el parche cuando npm publique el PR #201923.
+**Por dónde seguir.** Probar `/mbot image`. Sacar el parche cuando npm
+publique el PR #201923.
 
 ## 2026-12-01 — Borrado de los chats sin frases, y bot caído
 
