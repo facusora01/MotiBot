@@ -39,3 +39,18 @@ El modelo no puede ejecutar nada: le dice al dueño qué correr en el servidor.
 ## Límites y riesgos
 - whatsapp-web.js no es oficial: WhatsApp puede banear el número o romper la librería con una actualización de WhatsApp Web.
 - Un solo servidor y un solo proceso: si cae el servidor, la red o Tailscale, cae todo (bot y gateway). Sin réplica.
+
+## Rotación de logs
+
+Los logs de PM2 de MotiBot y su túnel (`~/.pm2/logs/motibot-*.log`,
+`cloudflare-tunnel-*.log`) rotan todos los días a las 03:30 (hora de
+Argentina) y se guardan 14 días, comprimidos. Lo hace el `logrotate` del
+sistema desde un timer de systemd del usuario `sora`, no `pm2-logrotate` (que
+deja un proceso de Node corriendo todo el tiempo para algo de un segundo por
+día). El server no tiene `cron`.
+
+- Config: `~/.config/logrotate/motibot.conf` (con `copytruncate`: PM2 sigue
+  escribiendo sin reiniciar nada). Estado: `~/.config/logrotate/estado`.
+- Timer: `~/.config/systemd/user/logrotate-motibot.{service,timer}`.
+  `systemctl --user list-timers | grep logrotate` muestra la próxima corrida.
+- Los logs de los otros proyectos de PM2 no están incluidos.
