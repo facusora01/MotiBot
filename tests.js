@@ -1072,6 +1072,11 @@ async function testsSticker() {
     const live = require("./live");
     chequear(live.preguntaDelMensaje({ fromMe: false, from: "1@g.us", author: "2@c.us", body: "@motibot sticker", type: "video", hasMedia: true }, (t) => /motibot/i.test(t)) === null,
       "\"@MotiBot sticker\" es comando, no pregunta para el LLM");
+    // index.js parchea el envío de media de whatsapp-web.js (__x_id): si la
+    // librería cambia, o trae el arreglo o el parche tiene que seguir entrando.
+    const inyectado = require("whatsapp-web.js/src/util/Injected/Utils.js").LoadUtils.toString();
+    chequear(inyectado.includes("delete message.__x_id") || inyectado.includes("// Bot's won't reply if canonicalUrl is set (linking)"),
+      "el parche de envío de media de whatsapp-web.js sigue entrando");
     let rechazado = false;
     try { await sticker.armarSticker({ mimetype: "application/x-mpegurl", data: png }); } catch { rechazado = true; }
     chequear(rechazado, "formato fuera de la lista no llega a ffmpeg");

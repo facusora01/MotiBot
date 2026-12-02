@@ -1,4 +1,25 @@
 require("dotenv").config();
+
+// WA Web (sep-2026) dejó de aceptar el __x_id vacío que la 1.34.7 copia del
+// modelo de media al mensaje: fotos, videos, audios y documentos fallan con
+// "Data passed to getter must include an id property" (los stickers no, que
+// van por otro camino). Es el arreglo de una línea del PR #201923 de upstream,
+// metido en el código que se inyecta en la página. Tiene que ir antes de
+// cargar whatsapp-web.js, que se guarda LoadUtils al cargarse.
+// ponytail: sacar cuando npm publique una versión con el PR #201923.
+{
+  const injected = require("whatsapp-web.js/src/util/Injected/Utils.js");
+  const codigo = injected.LoadUtils.toString();
+  const ANCLA = "// Bot's won't reply if canonicalUrl is set (linking)";
+  if (!codigo.includes("delete message.__x_id")) {
+    if (codigo.includes(ANCLA)) {
+      // Como string: puppeteer lo evalúa igual que la función original.
+      injected.LoadUtils = `(${codigo.replace(ANCLA, `delete message.__x_id;\n        ${ANCLA}`)})()`;
+    } else {
+      console.warn("⚠️ No pude parchear el envío de media de whatsapp-web.js: cambió la librería.");
+    }
+  }
+}
 const { Client, LocalAuth, MessageMedia, Message } = require("whatsapp-web.js");
 
 // WA Web (jul-2026) renombró id._serialized a id.$1 y la 1.34.7 de npm todavía
