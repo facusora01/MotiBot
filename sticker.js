@@ -6,7 +6,7 @@
 // Un solo comando, el tipo sale del archivo:
 //   imagen            → sticker estático
 //   video o GIF mudo  → sticker animado
-//   video con audio   → sticker animado y, atrás, el audio como nota de voz
+//   video con audio   → sticker animado con sonido (campo stickerAudio, ver index.js)
 const fs = require("fs").promises;
 const os = require("os");
 const path = require("path");
@@ -26,7 +26,8 @@ for (const f of require("fs").readdirSync(TEMP)) {
 }
 
 const NOMBRE = "Motibot";
-const DURACION = 6; // segundos de animación y de audio
+const DURACION = 6; // segundos de animación
+const AUDIO_MAX = 5; // segundos de audio: el tope de WhatsApp para stickers animados
 const MAX_ENTRADA = 16 * 1024 * 1024; // bytes del archivo original
 const TIMEOUT = 30 * 1000;
 // Límites de WhatsApp: más grande que esto, el sticker no se muestra.
@@ -107,7 +108,7 @@ async function armarSticker(media, { sonido = false } = {}) {
     if (sonido && animado) {
       const ogg = path.join(dir, "out.ogg");
       try {
-        await ffmpeg([...leer, "-t", String(DURACION), "-vn", "-ac", "1",
+        await ffmpeg([...leer, "-t", String(AUDIO_MAX), "-vn", "-ac", "1",
           "-c:a", "libopus", "-b:a", "48k", "-f", "ogg", ogg]);
         const a = await fs.readFile(ogg);
         if (a.length > 200) audio = a.toString("base64"); // ogg vacío = sin pista de audio
