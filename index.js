@@ -724,14 +724,15 @@ async function atenderSticker(message) {
       return conTimeout(message.reply("❌ ¡Todavía no me adoptaron en este equipo!\nAlguien con permisos tiene que usar `/mbot add`."), REPLY_TIMEOUT, "respuesta de sticker");
     }
     const r = await sticker.comandoSticker(message);
-    console.log(`   ↳ ${r.webp ? `sticker ${r.animado ? "animado" : "estático"}${r.audio ? " + audio" : ""}` : "sin sticker"}${r.texto ? ` / ${r.texto.split("\n")[0]}` : ""}`);
+    console.log(`   ↳ ${r.webp ? `sticker ${r.animado ? "animado" : "estático"}${r.audio ? " + audio" : ""}${r.stickerAudio ? " + audio original" : ""}` : "sin sticker"}${r.texto ? ` / ${r.texto.split("\n")[0]}` : ""}`);
     if (r.webp) {
       // Sticker con sonido: el audio no va adentro del WebP sino como un
       // adjunto aparte del mismo mensaje (campo stickerAudio, igual que los
       // que arma WhatsApp en Android). Se sube primero y se manda el sticker
       // con ese campo. Si falla, sale el sticker mudo.
       let extra;
-      if (r.audio) {
+      if (r.stickerAudio) extra = { stickerAudio: r.stickerAudio };
+      else if (r.audio) {
         try {
           extra = { stickerAudio: await conTimeout(subirAudio(r.audio), 60000, "subida del audio") };
           console.log(`   ↳ audio subido: ${sticker.resumenAudio(extra.stickerAudio)}`);
