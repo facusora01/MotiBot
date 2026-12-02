@@ -1,5 +1,25 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Rotación de los logs en el server
+
+**Qué se hizo.** En el server, fuera del repo: `logrotate` del sistema con un
+timer de systemd del usuario `sora` (no hay `cron`, y `linger` ya estaba
+activo; otros proyectos usan timers igual). Rota los logs de PM2 de MotiBot y
+su túnel todos los días a las 03:30 de Argentina y guarda 14 días. Detalle en
+`docs/ai-admin/operacion.md`.
+
+**Decisiones de Facu.** `logrotate` del sistema y no `pm2-logrotate`, que
+deja un proceso de Node corriendo todo el tiempo (unos 40-60 MB de RAM en un
+server de 1,8 GB). El motivo no es el espacio (56 MB de logs, 366 GB libres):
+es no guardar datos personales para siempre.
+
+**Qué se probó.** Prueba en seco (`logrotate -d`) con los 4 logs, y una
+corrida real por el servicio: termina con `status=0` y deja el estado de los
+4 logs. El bot y el túnel siguieron `online`. La primera rotación de verdad
+es el 2026-12-03 a las 03:30.
+
+**Pendiente.** `pm2 flush motibot` después del deploy de #10.
+
 ## 2026-12-02 — Frases automáticas off y comandos en dos idiomas
 
 **Qué se hizo.**

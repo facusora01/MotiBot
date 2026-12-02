@@ -53,6 +53,8 @@
 - `/mbot phrase off` apaga solo lo automático (2026-12-02): la frase diaria y
   los saludos de cumple. Lo pedido responde igual. Todos los comandos andan en
   español y en inglés.
+- Rotación de los logs de MotiBot en el server (2026-12-02): timer de systemd
+  del usuario, 14 días (ver `docs/ai-admin/operacion.md`).
 
 ## En curso
 
@@ -63,10 +65,9 @@
 - **Baja — tope de memoria para ffmpeg.** Hoy lo acotan la cola (de a uno)
   y el timeout de 60 s. Agregarlo si el server muestra presión de memoria;
   ojo, `prlimit --as` puede romper ffmpeg por la memoria virtual de los hilos.
-- **Media — rotación de los logs de PM2 en el server.** `pm2 install
-  pm2-logrotate` y fijar retención (por ejemplo, `pm2 set pm2-logrotate:retain
-  14`). Hoy los logs crecen sin límite y guardan lo de antes de este cambio.
-  Toca el server: lo confirma Facu.
+- **Media — vaciar los logs viejos una vez.** Después del deploy de #10
+  (logs sin datos personales): `pm2 flush motibot`. Los logs actuales guardan
+  teléfonos y textos de antes; se pierde su historial.
 - **Baja — `/mbot sync` es código muerto.** No está en `allKnown`, así que
   siempre contesta "comando desconocido". Decidir si se borra o se habilita
   (solo super admin).
