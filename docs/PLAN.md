@@ -13,7 +13,9 @@
 
 ## En curso
 
-- Nada.
+- **Stickers (`/mbot sticker`)**: estático, animado y animado con audio.
+  Código y test listos (`npm test` pasa). Falta desplegar y probarlo en un
+  grupo real, después de re-vincular WhatsApp.
 
 ## Pendiente
 
@@ -26,3 +28,6 @@
 - **Baja — limpiar las tablas de granos de la base de producción.** Solo si
   algún día molestan. Antes, sacar un backup y exportar `matba_history` y
   `market_history` para `motibot-granos`.
+- **Baja — stickers desde stickers animados.** El decoder WebP de ffmpeg no
+  lee WebP animado: responder a un sticker animado con `/mbot sticker` da
+  error. Las fotos, videos, GIFs y stickers estáticos andan.

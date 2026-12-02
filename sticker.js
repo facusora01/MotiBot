@@ -1,0 +1,155 @@
+// /mbot sticker: arma stickers propios, sin pasar por el conversor de WhatsApp
+// Web (WAWebImageUtils.toWebpSticker), que deja el recuadro blanco. ffmpeg
+// convierte a WebP 512x512 con fondo transparente; como sale ya en WebP,
+// whatsapp-web.js lo manda tal cual y solo le agrega el nombre "Motibot".
+//
+// Tres tipos:
+//   imagen        → sticker estático
+//   video o GIF   → sticker animado
+//   ... + "sound" → sticker animado y, atrás, el audio como nota de voz
+//                   (WhatsApp no tiene stickers con sonido).
+const fs = require("fs").promises;
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
+const { execFile } = require("child_process");
+
+const FFMPEG = process.env.FFMPEG_PATH || require("ffmpeg-static");
+
+const NOMBRE = "Motibot";
+const DURACION = 6; // segundos de animación y de audio
+const MAX_ENTRADA = 16 * 1024 * 1024; // bytes del archivo original
+const TIMEOUT = 30 * 1000;
+// Límites de WhatsApp: más grande que esto, el sticker no se muestra.
+const MAX_ESTATICO = 100 * 1024;
+const MAX_ANIMADO = 500 * 1024;
+
+// El demuxer va fijo según el tipo: ffmpeg nunca adivina el formato. Así un
+// "video" que en realidad es una playlist HLS (que podría leer archivos del
+// server) no se abre.
+const DEMUXER = {
+  "image/jpeg": "jpeg_pipe",
+  "image/png": "png_pipe",
+  "image/webp": "webp_pipe",
+  "image/gif": "gif",
+  "video/mp4": "mov",
+  "video/quicktime": "mov",
+  "video/3gpp": "mov",
+};
+
+const AJUSTE =
+  "scale=512:512:force_original_aspect_ratio=decrease,format=rgba," +
+  "pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000";
+
+function ffmpeg(args) {
+  return new Promise((resolve, reject) => {
+    execFile(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...args],
+      { timeout: TIMEOUT, maxBuffer: 1024 * 1024, windowsHide: true },
+      (err, _out, stderr) => err ? reject(new Error(String(stderr || err.message).trim().split("\n").pop())) : resolve());
+  });
+}
+
+function tipoBase(mimetype) {
+  return String(mimetype || "").split(";")[0].trim().toLowerCase();
+}
+
+// media = { mimetype, data (base64) } como lo da downloadMedia().
+// Devuelve { webp, audio? } en base64. audio = ogg/opus, solo si se pidió
+// sonido y el video lo tiene.
+async function armarSticker(media, { sonido = false } = {}) {
+  const tipo = tipoBase(media?.mimetype);
+  const demuxer = DEMUXER[tipo];
+  if (!demuxer) throw new Error("formato no soportado");
+  const entrada = Buffer.from(media.data || "", "base64");
+  if (!entrada.length) throw new Error("archivo vacío");
+  if (entrada.length > MAX_ENTRADA) throw new Error("archivo muy grande");
+
+  const animado = !tipo.startsWith("image/") || tipo === "image/gif";
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "motibot-sticker-"));
+  const src = path.join(dir, "in");
+  const out = path.join(dir, "out.webp");
+  const leer = ["-protocol_whitelist", "file", "-f", demuxer, "-i", src];
+
+  try {
+    await fs.writeFile(src, entrada);
+
+    let webp;
+    // Se baja la calidad hasta que entre en el límite de WhatsApp.
+    for (const q of animado ? [70, 45, 25, 10] : [80, 60, 40, 20]) {
+      await ffmpeg(animado
+        ? [...leer, "-t", String(DURACION), "-vf", `fps=15,${AJUSTE}`, "-an",
+           "-c:v", "libwebp", "-q:v", String(q), "-loop", "0", "-f", "webp", out]
+        : [...leer, "-frames:v", "1", "-vf", AJUSTE,
+           "-c:v", "libwebp", "-q:v", String(q), "-f", "webp", out]);
+      webp = await fs.readFile(out);
+      if (webp.length <= (animado ? MAX_ANIMADO : MAX_ESTATICO)) break;
+      webp = null;
+    }
+    if (!webp) throw new Error("no entra en el tamaño de un sticker");
+
+    let audio = null;
+    if (sonido && animado) {
+      const ogg = path.join(dir, "out.ogg");
+      try {
+        await ffmpeg([...leer, "-t", String(DURACION), "-vn", "-ac", "1",
+          "-c:a", "libopus", "-b:a", "48k", "-f", "ogg", ogg]);
+        const a = await fs.readFile(ogg);
+        if (a.length > 200) audio = a.toString("base64"); // ogg vacío = sin pista de audio
+      } catch { /* el video no tiene audio */ }
+    }
+
+    return { webp: webp.toString("base64"), audio, animado };
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+const USO =
+  "🖼️ *Stickers*\n\n" +
+  "Mandá una foto, video o GIF con `/mbot sticker` de epígrafe, o respondé uno con `/mbot sticker`.\n\n" +
+  "▸ Foto → sticker\n" +
+  "▸ Video o GIF → sticker animado\n" +
+  "▸ `/mbot sticker sound` → animado, y te mando el audio atrás";
+
+function esPedidoDeSticker(message) {
+  return /^\/mbot\s+sticker(\s|$)/i.test(String(message.body || "").trim());
+}
+
+// ponytail: tope global de conversiones a la vez, por grupo si hiciera falta.
+let enCurso = 0;
+const MAX_EN_CURSO = 2;
+
+// Devuelve { texto } o { webp, audio? }. Lo manda index.js.
+async function comandoSticker(message) {
+  const arg = String(message.body || "").trim().split(/\s+/)[2]?.toLowerCase() || "";
+  if (arg && arg !== "sound" && arg !== "sonido") return { texto: USO };
+
+  let fuente = message.hasMedia ? message : null;
+  if (!fuente && message.hasQuotedMsg) {
+    try {
+      const q = await message.getQuotedMessage();
+      if (q?.hasMedia) fuente = q;
+    } catch { /* el citado ya no está en la página */ }
+  }
+  if (!fuente) return { texto: USO };
+
+  if (enCurso >= MAX_EN_CURSO) return { texto: "⏳ Estoy armando otros stickers, probá en un ratito." };
+  enCurso++;
+  try {
+    const media = await fuente.downloadMedia();
+    if (!media) return { texto: "❌ No pude bajar ese archivo. Probá mandarlo de nuevo." };
+    if (!DEMUXER[tipoBase(media.mimetype)]) return { texto: "❌ Solo puedo hacer stickers de fotos, videos y GIFs." };
+    const r = await armarSticker(media, { sonido: Boolean(arg) });
+    if (arg && !r.audio) {
+      r.texto = r.animado ? "🔇 Ese video no tiene audio, va solo el sticker." : "🔇 Una foto no tiene sonido, va el sticker solo.";
+    }
+    return r;
+  } catch (e) {
+    console.error("❌ Error armando sticker:", e.message);
+    return { texto: "❌ No pude armar ese sticker. Probá con otro archivo." };
+  } finally {
+    enCurso--;
+  }
+}
+
+module.exports = { armarSticker, comandoSticker, esPedidoDeSticker, NOMBRE, USO };

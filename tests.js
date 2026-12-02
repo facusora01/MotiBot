@@ -1019,6 +1019,7 @@ async function runTests() {
     else { hasFailed = true; console.error("❌ Fallo en cálculo de intervalos."); }
 
     await testsLlm();
+    await testsSticker();
 
   } catch (err) {
     console.error("\n❌ FALLO GLOBAL:", err.message);
@@ -1034,6 +1035,45 @@ async function runTests() {
   } else {
     console.log("🌟 CI/CD APROBADO: El código es estable.");
     process.exit(0);
+  }
+}
+
+// Arma los tres tipos con archivos que genera el mismo ffmpeg: foto, video
+// mudo y video con audio. Revisa que salgan WebP, del tamaño de WhatsApp y
+// con el audio cuando corresponde.
+async function testsSticker() {
+  console.log("\n--- Test: stickers ---");
+  const fs = require("fs");
+  const path = require("path");
+  const { execFileSync } = require("child_process");
+  const os = require("os");
+  const sticker = require("./sticker");
+  const ffmpeg = process.env.FFMPEG_PATH || require("ffmpeg-static");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "motibot-test-sticker-"));
+  const generar = (nombre, args) => {
+    const f = path.join(dir, nombre);
+    execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", ...args, f]);
+    return fs.readFileSync(f).toString("base64");
+  };
+  try {
+    const png = generar("a.png", ["-f", "lavfi", "-i", "testsrc=size=800x400", "-frames:v", "1"]);
+    const mudo = generar("b.mp4", ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=25", "-t", "3", "-pix_fmt", "yuv420p"]);
+    const conAudio = generar("c.mp4", ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=25", "-f", "lavfi", "-i", "sine=f=440",
+      "-t", "3", "-pix_fmt", "yuv420p", "-shortest"]);
+    const esWebp = (b64) => { const b = Buffer.from(b64, "base64"); return b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP"; };
+    const animada = (b64) => Buffer.from(b64, "base64").includes("ANIM");
+
+    const e = await sticker.armarSticker({ mimetype: "image/png", data: png });
+    chequear(esWebp(e.webp) && !animada(e.webp) && Buffer.from(e.webp, "base64").length <= 100 * 1024, "foto → sticker estático");
+    const a = await sticker.armarSticker({ mimetype: "video/mp4", data: mudo }, { sonido: true });
+    chequear(esWebp(a.webp) && animada(a.webp) && !a.audio, "video mudo → animado, sin audio");
+    const s = await sticker.armarSticker({ mimetype: "video/mp4", data: conAudio }, { sonido: true });
+    chequear(esWebp(s.webp) && Buffer.from(s.audio || "", "base64").toString("ascii", 0, 4) === "OggS", "video con audio → animado + nota de voz");
+    let rechazado = false;
+    try { await sticker.armarSticker({ mimetype: "application/x-mpegurl", data: png }); } catch { rechazado = true; }
+    chequear(rechazado, "formato fuera de la lista no llega a ffmpeg");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 

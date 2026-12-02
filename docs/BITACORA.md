@@ -1,5 +1,36 @@
 # Bitácora de MotiBot
 
+## 2026-12-01 — Stickers
+
+**Qué se hizo.** `/mbot sticker` en `sticker.js`: con una foto, video o GIF
+de epígrafe, o respondiendo a uno. Foto da sticker estático; video o GIF da
+sticker animado (6 s, 15 fps); `/mbot sticker sound` además manda el audio
+del video como nota de voz. Todos salen con nombre y autor "Motibot".
+
+**Decisiones.**
+- No se usa el conversor de WhatsApp Web (`WAWebImageUtils.toWebpSticker`),
+  que deja el recuadro blanco. ffmpeg arma el WebP 512x512 con fondo
+  transparente y whatsapp-web.js lo manda tal cual, solo con el EXIF.
+- WhatsApp no tiene stickers con sonido: el "sticker con sonido" es el
+  sticker animado y atrás una nota de voz.
+- ffmpeg viene de `ffmpeg-static` (el server no tiene ffmpeg). Se puede pisar
+  con `FFMPEG_PATH`.
+- ffmpeg lee archivos de cualquiera: el demuxer va fijo por mimetype y solo
+  se permite el protocolo `file`, para que un video armado (playlist HLS) no
+  lea archivos del server. Máximo 16 MB, 30 s y 2 conversiones a la vez.
+- Solo en grupos adoptados, igual que `/mbot image`.
+
+**Qué se probó.** `npm test` pasa con un test nuevo que arma los tres tipos
+con archivos generados por ffmpeg: la foto sale WebP estático de menos de
+100 KB, el video mudo sale animado sin audio, el video con audio sale
+animado con un ogg/opus, y un formato fuera de la lista no llega a ffmpeg.
+
+**Qué no se probó.** Nada con WhatsApp real: ni el envío, ni que el nombre
+"Motibot" aparezca en el sticker, ni que se vea sin recuadro.
+
+**Por dónde seguir.** Re-vincular, desplegar y probar los tres tipos en un
+grupo.
+
 ## 2026-12-01 — Borrado de los chats sin frases, y bot caído
 
 **Qué se hizo.** A pedido de Facu se borraron de la base de producción los 4
