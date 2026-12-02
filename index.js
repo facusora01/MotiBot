@@ -1164,4 +1164,4 @@ async function startBot(intentos = 3, demora = 8000) {
 
 startBot();
 
-module.exports = { client, syncGroups };
+module.exports = { client };

@@ -362,7 +362,7 @@ async function testsLlm() {
   const { MBOT, RAIZ, ADMIN, ARGS } =require("./comandos-en");
   const internos = {
     mbot: ["help", "status", "add", "remove", "list", "stop", "time", "lang", "use", "llave", "clock", "freq", "phrase",
-      "frases", "modelos", "llm", "live", "borrar", "image", "sticker", "sync"],
+      "frases", "modelos", "llm", "live", "borrar", "image", "sticker"],
     raiz: ["new", "add", "birthday", "idea", "ideas", "admin", "mbot"],
     admin: ["groups", "grupos", "info", "rename", "nombre", "alta", "baja", "on", "off", "leave", "salir", "delete", "borrar",
       "say", "decir", "phrase", "frases", "frase", "help", "ayuda"],
