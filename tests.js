@@ -757,6 +757,31 @@ async function testsLlm() {
     ca("admin_decir", { grupo: 1, texto: "@MotiBot stop" }) === null && ca("admin_decir", { grupo: 1, texto: "x".repeat(501) }) === null &&
     ca("admin_decir", { grupo: 1, texto: "mirá sk-ant-api03-ABCDEFGHIJKLMNOP" }) === null && ca("admin_leave", { grupo: 1 }) === null,
     "el modelo no puede colar otro comando, un texto que sea comando ni una key");
+  chequear(ca("admin_decir", { grupo: 1, texto: "entren a https://ejemplo.com" }) === null &&
+    ca("admin_decir", { grupo: 1, texto: "miren www.ejemplo.com" }) === null, "admin_decir no acepta links");
+
+  // Turno con contenido de afuera (archivos o web): admin_decir no va.
+  const ofrece = (h, n) => h.definiciones.some((d) => d.name === n);
+  const conArch = tools26.paraMensaje({}, null, { ...ctxBase, privado: true, admin: true, conAdjuntos: true });
+  chequear(!ofrece(conArch, "admin_decir") && ofrece(conArch, "admin_grupos") && ofrece(conArch, "leer_doc_admin") &&
+    (await conArch.ejecutar("admin_decir", { grupo: 1, texto: "hola" })).error,
+    "con archivos en el turno no se ofrece ni se ejecuta admin_decir (las de lectura sí)");
+  const trasWeb = tools26.paraMensaje({}, null, { ...ctxBase, privado: true, admin: true });
+  const listaWeb = trasWeb.trasWeb([...trasWeb.definiciones, { type: "web_search_20250305", name: "web_search" }]);
+  chequear(ofrece(trasWeb, "admin_decir") && !listaWeb.some((t) => t.name === "admin_decir") && listaWeb.some((t) => t.name === "web_search") &&
+    (await trasWeb.ejecutar("admin_decir", { grupo: 1, texto: "hola" })).error,
+    "después de buscar en la web, admin_decir sale de la lista y se rechaza");
+  chequear(tools26.paraMensaje({}, null, { ...ctxBase, privado: true }).web === true &&
+    tools26.paraMensaje({}, null, { ...ctxBase, privado: false }).web === false, "búsqueda web solo por privado");
+
+  // Archivo de un mensaje citado: en grupos, solo el de quien pregunta.
+  const yo = { phone: "5491100000001", lid: "111" };
+  chequear(!tools26.aceptaArchivoCitado(false, yo, { phone: "5491100000002", lid: "222" }) &&
+    !tools26.aceptaArchivoCitado(false, yo, { phone: null, lid: null }) &&
+    tools26.aceptaArchivoCitado(false, yo, { phone: null, lid: "111" }) &&
+    tools26.aceptaArchivoCitado(false, { phone: "5491100000001", lid: null }, { phone: "5491100000001", lid: "111" }),
+    "en grupos, el archivo citado de otra persona no entra; el propio sí (por teléfono o por lid)");
+  chequear(tools26.aceptaArchivoCitado(true, yo, { phone: "5491100000002", lid: null }), "por privado, cualquier archivo citado entra");
   const mandados26 = [];
   const cliente26 = { sendMessage: async (id, t) => { mandados26.push({ id, t }); } };
   const gDecir = `decir-test-${Date.now()}@g.us`;
@@ -778,6 +803,31 @@ async function testsLlm() {
   await tools26.paraMensaje(msgOtro26, cliente26, { ...ctxBase, privado: true, admin: true })
     .ejecutar("admin_decir", { grupo: nDecir, texto: "tampoco" });
   chequear(mandados26.length === 0, "aunque la herramienta se ejecutara, /admin say rechaza a quien no es super admin");
+
+  // En el loop: el modelo busca en la web y después pide admin_decir.
+  const KWeb = require("@anthropic-ai/sdk").default || require("@anthropic-ai/sdk");
+  const createWeb = KWeb.Messages.prototype.create;
+  const pedidosWeb = [];
+  const respWeb = [
+    { stop_reason: "pause_turn", content: [{ type: "server_tool_use", id: "s1", name: "web_search", input: { query: "x" } }] },
+    { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "admin_decir", input: { grupo: nDecir, texto: "lo de la web" } }] },
+    { stop_reason: "end_turn", content: [{ type: "text", text: "listo" }] },
+  ];
+  KWeb.Messages.prototype.create = async function (params) {
+    pedidosWeb.push(JSON.parse(JSON.stringify(params)));
+    return respWeb.shift();
+  };
+  mandados26.length = 0;
+  try {
+    const hWeb = tools26.paraMensaje(msgAdmin26, cliente26, { ...ctxBase, privado: true, admin: true });
+    await llmApi.preguntar({ provider: "claude", model: "claude-haiku-4-5", key: "sk-ant-fake" }, [{ role: "user", content: "buscá y mandá" }], hWeb);
+    const decirEn = (p) => (p?.tools || []).some((t) => t.name === "admin_decir");
+    const resultadoWeb = pedidosWeb[2]?.messages.at(-1)?.content?.[0];
+    chequear(decirEn(pedidosWeb[0]) && !decirEn(pedidosWeb[1]) && !decirEn(pedidosWeb[2]) && resultadoWeb?.is_error === true &&
+      mandados26.length === 0, "en el loop, tras web_search admin_decir sale de la lista y no manda nada");
+  } finally {
+    KWeb.Messages.prototype.create = createWeb;
+  }
   db.deleteGroupCompleto(gDecir);
 
   // De punta a punta por privado: el prompt y las herramientas de gestión solo van al super admin.

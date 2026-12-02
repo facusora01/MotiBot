@@ -293,9 +293,11 @@ async function responder(message, client, { pregunta, citado, archivo = false })
   gruposPensando.add(groupId);
   try {
     const conTools = info.kind === "api";
+    const ids = conTools ? await identidadesDe(client, message) : null;
 
     // Los archivos de esta pregunta (solo con keys): el del mensaje, el del
-    // mensaje que cita y los que la misma persona mandó recién por separado.
+    // mensaje que cita (en grupos, solo si es de quien pregunta: lo decide
+    // tools.js) y los que la misma persona mandó recién por separado.
     // WhatsApp manda varios archivos como mensajes sueltos: si la pregunta
     // trae uno, se espera un toque a que lleguen los demás.
     const conArchivos = [];
@@ -307,7 +309,7 @@ async function responder(message, client, { pregunta, citado, archivo = false })
       if (message.hasQuotedMsg) {
         try {
           const q = await message.getQuotedMessage();
-          if (archivos.esArchivo(q)) conArchivos.push(q);
+          if (archivos.esArchivo(q) && tools.aceptaArchivoCitado(privado, ids, await identidadesDe(client, q))) conArchivos.push(q);
         } catch (e) { /* sin cita legible, sigue */ }
       }
       const idDe = (m) => m.id?._serialized || m.id?.id;
@@ -369,16 +371,16 @@ async function responder(message, client, { pregunta, citado, archivo = false })
     // El scope de recordatorios y memoria lo fija el código, nunca el modelo.
     let herramientas = null;
     if (conTools) {
-      const ids = await identidadesDe(client, message);
       const ctx = {
         groupId,
         clave: ids.phone || (ids.lid ? `lid:${ids.lid}` : null),
         wid: message.author || message.from,
         privado,
         admin,
+        conAdjuntos: adjuntos.length > 0,
       };
-      // Por privado, además, búsqueda web: la paga el mismo que pregunta.
-      herramientas = { ...tools.paraMensaje(message, client, ctx), web: privado };
+      // Qué herramientas van (búsqueda web incluida) lo decide tools.js.
+      herramientas = tools.paraMensaje(message, client, ctx);
     }
     const texto = await llm.preguntar(llmId, mensajes, herramientas, adjuntos);
     const final = P.formatearRespuesta(texto, info.model, info.owner_name);
@@ -884,20 +886,22 @@ async function comandoLive(message, client, arg) {
     ? `🧩 Me acuerdo de las últimas ${MEMORIA.vueltas} preguntas y respuestas de la última hora. ` +
       `\`/mbot live reset\` para que me olvide.\n`
     : `🧩 Sin memoria: cada pregunta va sola (el agente de ${dueno} es una versión vieja).\n`;
-  // Al grupo, solo cómo usarlo. Modelo, memoria y a dónde van los mensajes,
-  // por privado a quien lo prendió.
+  // A dónde van los mensajes lo tiene que saber todo el grupo, no solo quien
+  // lo prendió. Modelo y memoria, por privado a quien lo prendió.
+  const aDonde = elegido.kind === "api"
+    ? `👀 Lo que le escriban al bot en el grupo (y lo que recuerda) se envía a Anthropic (Claude) con la key de ${dueno}.\n`
+    : `👀 Lo que le escriban al bot en el grupo (y lo que recuerda) se procesa en la PC de ${dueno}.\n`;
   await porPrivado(client, message,
     `🟢 *Modo live activado*\n\n` +
     `🧠 Modelo: *${elegido.model}* (LLM de ${dueno})\n\n` +
     memoria +
-    (elegido.kind === "api"
-      ? `👀 Lo que le escriban al bot en el grupo (y lo que recuerda) se envía a Anthropic (Claude) con la key de ${dueno}.\n`
-      : `👀 Lo que le escriban al bot en el grupo (y lo que recuerda) se procesa en la PC de ${dueno}.\n`) +
+    aDonde +
     `_Para apagarlo:_ \`/mbot live off\` _en el grupo._`
   );
   return message.reply(
     `🟢 *Modo live activado*\n\n` +
-    `Escribime \`@MotiBot tu pregunta\` o \`/mbot tu pregunta\`, o respondé a una de mis respuestas, y te contesto.`
+    `Escribime \`@MotiBot tu pregunta\` o \`/mbot tu pregunta\`, o respondé a una de mis respuestas, y te contesto.\n\n` +
+    aDonde.trimEnd()
   );
 }
 
