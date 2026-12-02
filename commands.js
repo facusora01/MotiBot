@@ -1,5 +1,5 @@
 const db = require("./database");
-const { getTunnelUrl } = require("./tunnel-url");
+const { mandarLlave } = require("./panel-web");
 const { handleAdminPanel, AYUDA: AYUDA_PANEL } = require("./panel");
 const live = require("./live");
 
@@ -85,6 +85,7 @@ Acá tenés todo lo que puedo hacer por vos y tu equipo:
 ▸ \`/add\` (en reply) — Guardar el mensaje citado como frase (autor = quien lo escribió)
 ▸ \`/mbot phrase\` — Recibir una frase ya mismo
 ▸ \`/mbot list\` — 🌐 Panel Web para gestionar la colección
+▸ \`/mbot llave nueva\` — 🔐 Renovar la llave del panel (admins)
 
 *🎂 Cumpleaños:*
 ▸ \`/birthday @persona dd/mm/yyyy\` — Cargar un cumple (día/mes/año)
@@ -927,37 +928,7 @@ async function handleCommand(message, client) {
           return message.reply("🔒 ¡Alto ahí! Solo los admins pueden pedir la llave del panel.");
         }
 
-        const baseUrl = getTunnelUrl();
-        if (!baseUrl) {
-          return message.reply("⚠️ Error de configuración: no hay URL de túnel disponible.");
-        }
-
-        const token = db.getGroupToken(groupId);
-        if (!token) {
-          return message.reply("⚠️ Error: Este grupo no tiene un token de seguridad generado.");
-        }
-
-        await message.reply(
-          `💡 *Panel de Ideas - ${group.group_name}*\n\n` +
-          `Entren acá para ver todas las ideas y sus votos:\n👉 ${baseUrl}/ideas/${groupId}\n\n` +
-          `_(Nota: Se requiere la llave de acceso enviada al administrador)_`
-        );
-
-        try {
-          const adminId = message.author || message.from;
-          await client.sendMessage(adminId,
-            `🔐 *Llave Maestra Privada*\n\n` +
-            `Entrá directo al panel de ideas de *${group.group_name}*:\n` +
-            `👉 ${baseUrl}/ideas/${groupId}?key=${token}\n\n` +
-            `Tu dispositivo va a recordar el acceso, no hace falta volver a ingresarla.\n\n` +
-            `Si te la piden igual, el token es:\n*${token}*\n\n` +
-            `⚠️ _No compartas este mensaje con nadie del grupo._`
-          );
-        } catch (error) {
-          console.error("❌ Error enviando la llave por privado:", error);
-          return message.reply("⚠️ No pude mandarte la llave por mensaje privado. ¿Me tenés bloqueado?");
-        }
-        return; // ya mandamos los dos mensajes (público + llave privada)
+        return mandarLlave(message, client, groupId, "ideas");
       }
 
       const ideas = db.getIdeasList(groupId);
@@ -1083,7 +1054,7 @@ async function handleCommand(message, client) {
 
     // parts = ["/mbot", subcommand, arg?] → length 2 = sin arg extra, 3 = con arg.
     const strictNoArg = ["status", "help", "add", "remove", "list", "stop", "time"];
-    const needsOneArg = ["lang", "use"];
+    const needsOneArg = ["lang", "use", "llave"];
     // frases: sin argumento consulta, con on/off cambia el estado.
     const optionalOneArg = ["clock", "freq", "phrase", "frases"];
 
@@ -1331,7 +1302,7 @@ async function handleCommand(message, client) {
     }
 
     // ── 1. Valid endpoints ──
-    const validAdminCommands = ["add", "remove", "lang", "use", "clock", "freq", "list", "sync"];
+    const validAdminCommands = ["add", "remove", "lang", "use", "clock", "freq", "list", "llave", "sync"];
     
     if (!validAdminCommands.includes(subcommand)) {
       return message.reply(`❓ ¡Epa! Ese comando no lo tengo en mi memoria. Usá \`/mbot help\` para ver mi manual de instrucciones.`);
@@ -1510,42 +1481,18 @@ async function handleCommand(message, client) {
         return message.reply("🔒 ¡Alto ahí! Solo los admins pueden pedir la llave del panel.");
       }
 
-      // getTunnelUrl() lee la URL vigente del túnel (archivo .tunnel_url que
-      // actualiza tunnel.sh), no una env var congelada.
-      const baseUrl = getTunnelUrl();
-      if (!baseUrl) {
-        return message.reply("⚠️ Error de configuración: no hay URL de túnel disponible.");
-      }
+      return mandarLlave(message, client, groupId, "frases");
+    }
 
-      const token = db.getGroupToken(groupId);
-      if (!token) {
-         return message.reply("⚠️ Error: Este grupo no tiene un token de seguridad generado.");
-      }
-
-      await message.reply(
-        `📚 *Panel de Gestión - ${group.group_name}*\n\n` +
-        `Entren acá para ver las frases:\n👉 ${baseUrl}/frases/${groupId}\n\n` +
-        `_(Nota: Se requiere la llave de acceso enviada al administrador)_`
-      );
-
-      try {
-        const adminId = message.author || message.from;
-        await client.sendMessage(adminId,
-          `🔐 *Llave Maestra Privada*\n\n` +
-          `Entrá directo al panel de *${group.group_name}*:\n` +
-          `👉 ${baseUrl}/frases/${groupId}?key=${token}\n\n` +
-          `Tu dispositivo va a recordar el acceso, no hace falta volver a ingresarla.\n\n` +
-          `Si te la piden igual, el token te lo mando en el mensaje de abajo, solo, para que lo copies fácil.\n\n` +
-          `⚠️ _No compartas estos mensajes con nadie del grupo._`
-        );
-        // El token va solo y sin formato: así se copia con un toque, sin
-        // arrastrar texto ni los asteriscos del negrita.
-        await client.sendMessage(adminId, token);
-      } catch (error) {
-        console.error("❌ Error enviando link privado:", error);
-        return message.reply("⚠️ No pude mandarte la llave por mensaje privado. ¿Me tenés bloqueado?");
-      }
-      return; // ya mandamos los dos mensajes arriba (público + token privado)
+    // /mbot llave nueva → la llave vieja deja de abrir el panel (cookies
+    // guardadas incluidas). Al chat no va la llave, solo el aviso.
+    if (subcommand === "llave") {
+      if (arg !== "nueva") return message.reply(UNKNOWN_MSG);
+      const group = db.getGroup(groupId);
+      if (!group || !group.active) return message.reply("❌ ¡Todavía no me adoptaron!");
+      db.rotateGroupToken(groupId);
+      return mandarLlave(message, client, groupId, "frases",
+        "🔐 Llave del panel renovada. La anterior ya no abre nada: los admins tienen que pedirla de nuevo con `/mbot list`.");
     }
 
     if (subcommand === "sync") {

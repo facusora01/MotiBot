@@ -1020,6 +1020,7 @@ async function runTests() {
 
     await testsLlm();
     await testsSticker();
+    await testsPanelWeb();
 
   } catch (err) {
     console.error("\n❌ FALLO GLOBAL:", err.message);
@@ -1108,6 +1109,111 @@ async function testsSticker() {
     chequear(rechazado, "formato fuera de la lista no llega a ffmpeg");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Panel web sobre HTTP de verdad: express en un puerto libre, misma base
+// descartable que el resto de los tests.
+async function testsPanelWeb() {
+  console.log("\n--- Test: panel web (llave por cookie) ---");
+  const express = require("express");
+  const { montarPanel } = require("./panel-web");
+  const app = express();
+  app.use(express.json());
+  montarPanel(app);
+  const server = app.listen(0);
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const pedir = (ruta, opciones = {}) => fetch(base + ruta, { redirect: "manual", ...opciones });
+  const cookieDe = (res) => (res.headers.getSetCookie()[0] || "").split(";")[0];
+  const borrarCon = (ruta, cookie, body) => pedir(ruta, {
+    method: "DELETE", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body),
+  });
+
+  const g = "120363000000777@g.us";
+  const nombre = "Panel Secreto";
+  try {
+    db.addGroup(g, nombre);
+    const llave = db.getGroupToken(g);
+    chequear(/^[0-9a-f]{32}$/.test(llave), "llave nueva de 128 bits");
+
+    const r1 = await pedir(`/frases/${g}`);
+    const r2 = await pedir("/frases/999999999999@g.us");
+    const b1 = await r1.text(), b2 = await r2.text();
+    chequear(r1.status === 200 && r2.status === 200 && b1 === b2 && !b1.includes(nombre),
+      "sin llave: misma pantalla para un chat que existe y uno que no, sin el nombre");
+    chequear(r1.headers.get("x-frame-options") === "DENY" && r1.headers.get("content-security-policy") === "frame-ancestors 'none'" &&
+      r1.headers.get("referrer-policy") === "no-referrer" && r1.headers.get("cache-control") === "no-store" &&
+      r1.headers.get("x-content-type-options") === "nosniff", "cabeceras de seguridad en el panel");
+
+    const mala = await pedir(`/frases/${g}?key=${"0".repeat(32)}`);
+    chequear((await mala.text()).includes("Llave inválida") && mala.headers.getSetCookie().length === 0, "llave inválida: login con error y sin cookie");
+
+    const canje = await pedir(`/frases/${g}?key=${llave}`);
+    const sc = canje.headers.getSetCookie();
+    chequear(canje.status === 303 && canje.headers.get("location") === `/frases/${g}` && sc.length === 2 &&
+      sc.every((c) => /HttpOnly/i.test(c) && /SameSite=Lax/i.test(c) && /Secure/i.test(c)) &&
+      sc.some((c) => c.includes(`Path=/frases/${g}`)) && sc.some((c) => c.includes(`Path=/ideas/${g}`)),
+      "llave válida: 303 a la URL limpia + cookie HttpOnly/Secure/Lax para los dos paneles");
+    const cookie = cookieDe(canje);
+
+    const panel = await pedir(`/frases/${g}`, { headers: { Cookie: cookie } });
+    const ideas = await pedir(`/ideas/${g}`, { headers: { Cookie: cookie } });
+    const htmlPanel = await panel.text();
+    chequear(htmlPanel.includes(nombre) && !htmlPanel.includes(llave) && (await ideas.text()).includes(nombre),
+      "con la cookie se abren los dos paneles (y la llave no va en la página)");
+
+    chequear((await borrarCon(`/frases/${g}`, null, { phraseIds: [1] })).status === 401, "DELETE sin cookie → 401");
+    const ajeno = await borrarCon("/frases/999999999999@g.us", cookie, { phraseIds: [1] });
+    chequear(ajeno.status === 401, "DELETE en un chat que no existe → 401");
+    const malos = await Promise.all([{ phraseIds: "1" }, { phraseIds: ["1a"] }, { phraseIds: [1.5] }, { phraseIds: Array(501).fill(1) }, {}]
+      .map((b) => borrarCon(`/frases/${g}`, cookie, b)));
+    chequear(malos.every((r) => r.status === 400), "DELETE con ids raros o más de 500 → 400");
+
+    db.addCustomPhrase(g, "Frase a borrar", "Autor", "test");
+    const idFrase = db.getCustomPhrasesList(g)[0].id;
+    const idIdea = db.addIdea(g, "Idea a borrar", "Autor", "1@c.us");
+    const okF = await borrarCon(`/frases/${g}`, cookie, { phraseIds: [String(idFrase)] });
+    const okI = await borrarCon(`/ideas/${g}`, cookie, { ideaIds: [Number(idIdea)] });
+    chequear(okF.status === 200 && okI.status === 200 && db.getCustomPhrasesList(g).length === 0 && db.countIdeas(g) === 0,
+      "DELETE con cookie borra frases e ideas");
+
+    const salir = await pedir(`/frases/${g}/salir`, { method: "POST", headers: { Cookie: cookie } });
+    const sb = salir.headers.getSetCookie();
+    chequear(salir.status === 303 && sb.length === 2 && sb.every((c) => /^mbot_llave=;/.test(c) && /Expires=Thu, 01 Jan 1970/.test(c)),
+      "cerrar sesión borra las dos cookies");
+
+    const nueva = db.rotateGroupToken(g);
+    const vieja = await pedir(`/frases/${g}`, { headers: { Cookie: cookie } });
+    chequear(nueva !== llave && /^[0-9a-f]{32}$/.test(nueva) && (await vieja.text()) === b1, "llave renovada: la cookie vieja ya no abre");
+
+    db.removeGroup(g);
+    const trasBaja = db.getGroupToken(g);
+    chequear(trasBaja !== nueva, "dar de baja el chat renueva la llave");
+    const inactivo = await pedir(`/frases/${g}?key=${trasBaja}`);
+    chequear(inactivo.status === 200 && !inactivo.headers.get("location") && !(await inactivo.text()).includes(nombre),
+      "chat dado de baja: ni con su llave abre el panel");
+
+    // /mbot llave nueva: renueva y la llave no aparece en el chat.
+    process.env.TUNNEL_URL ||= "https://test.example";
+    const gt = "123456789@g.us";
+    const antes = db.getGroupToken(gt);
+    let respuesta = "";
+    const privados = [];
+    await handleCommand({
+      body: "/mbot llave nueva", from: gt, author: "123456789@c.us", fromMe: false,
+      getChat: async () => ({ isGroup: true, name: "Grupo de Test", participants: [{ id: { user: "123456789", _serialized: "123456789@c.us" }, isAdmin: true }] }),
+      getContact: async () => ({ pushname: "Sora Tester", number: "123456789" }),
+      reply: async (t) => { respuesta = t; },
+    }, { sendMessage: async (id, t) => { privados.push(t); } });
+    const despues = db.getGroupToken(gt);
+    chequear(despues !== antes && respuesta.includes("renovada") && !respuesta.includes(despues) &&
+      privados.some((t) => t.includes(`?key=${despues}`)) && privados.includes(despues),
+      "/mbot llave nueva: renueva, avisa en el chat sin la llave y la manda por privado");
+  } catch (e) {
+    chequear(false, `panel web: ${e.message}`);
+  } finally {
+    server.close();
   }
 }
 

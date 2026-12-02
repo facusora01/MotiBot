@@ -1,5 +1,41 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Módulo de acceso al panel web
+
+**Qué se hizo.** Las rutas `/frases` e `/ideas`, la pantalla de llave y la
+entrega de la llave por WhatsApp pasaron a `panel-web.js`. `index.js` solo
+llama a `montarPanel(app)`, y `commands.js` a `mandarLlave(...)`, que antes
+estaba copiado en `/mbot list` e `/ideas list`.
+
+- El link `?key=` se canjea por una cookie y redirige a la URL limpia: la
+  llave ya no queda en el historial, en localStorage ni en el Referer. Los
+  DELETE se autentican con la cookie. "Cerrar sesión" es un POST a `/salir`.
+- Sin llave válida, la pantalla de login es idéntica para cualquier id y no
+  muestra el nombre del chat: ya no sirve para averiguar quién usa el bot.
+  Un chat dado de baja no abre el panel ni con su llave.
+- Llaves nuevas de 128 bits (`rotateGroupToken`). Se renuevan al dar de baja
+  el chat y con `/mbot llave nueva` (admins), que avisa en el chat sin
+  mostrarla y le manda la nueva por privado a quien la pidió.
+- Headers en todo el server: `X-Frame-Options: DENY`,
+  `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`,
+  `Cache-Control: no-store`, `nosniff`. Los ids del DELETE tienen que ser
+  hasta 500 enteros (si no, 400).
+
+**Decisiones de Facu.** Se mantiene el panel en chats privados, con respuesta
+uniforme. La llave viaja en una cookie que guarda la llave misma, 30 días. Se
+renueva al dar de baja y a pedido, sin vencimiento periódico. Las llaves de
+64 bits que ya existen siguen valiendo hasta que se renueven: con el límite de
+pedidos no se pueden adivinar. Headers a mano, sin `helmet`. La cookie quedó
+`SameSite=Lax` y no `Strict`: con `Strict`, el link abierto desde WhatsApp Web
+en la compu caía en el login.
+
+**Qué se probó.** `npm test` con 15 casos nuevos del panel por HTTP real
+(`app.listen(0)`): login uniforme, canje por cookie, headers, 401 y 400 en
+DELETE, cerrar sesión, renovación y baja.
+
+**Qué no se probó.** El flujo en un navegador real a través del túnel: abrir
+el link desde WhatsApp Web y desde el celular, borrar y cerrar sesión.
+
 ## 2026-12-02 — Dependencias y ffmpeg sin secretos
 
 **Qué se hizo.** Una auditoría pensada desde ISO 27001/27701 no encontró

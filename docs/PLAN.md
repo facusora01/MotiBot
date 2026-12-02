@@ -24,6 +24,12 @@
 - Dependencias al día (2026-12-02): `npm audit fix` (ws, express y su
   cadena), nodemailer 10 y Dependabot semanal. ffmpeg corre sin el entorno
   del bot, así no ve las keys.
+- Módulo de acceso al panel web (2026-12-02), en `panel-web.js`. La llave se
+  canjea por una cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, 30 días) y la
+  URL queda limpia. Sin llave, la respuesta es la misma exista o no el chat, y
+  sin el nombre. Un chat dado de baja no abre el panel. Las llaves nuevas son
+  de 128 bits, se renuevan al dar de baja y con `/mbot llave nueva`. Headers
+  contra iframes y `no-referrer`, ids del DELETE validados. Tests por HTTP.
 
 ## En curso
 
@@ -31,10 +37,10 @@
 
 ## Pendiente
 
-- **Alta — módulo de acceso al panel web.** Juntar en un solo lugar la
-  validación de las 4 rutas: solo ids `@g.us` de grupos activos, no mostrar el
-  nombre antes de la llave, llave de 128 bits que rota en la baja, headers
-  contra iframes y `no-referrer`, validar el body de los DELETE.
+- **Baja — alias en inglés de `/mbot llave nueva`** (`/mbot key new`) en
+  `comandos-en.js`.
+- **Baja — CSP estricta en los paneles.** Hoy la CSP es solo
+  `frame-ancestors 'none'`; los paneles usan scripts y handlers inline.
 - **Baja — vulnerabilidades que quedan en `npm audit`.** zod (por el SDK de
   Anthropic y chromium-bidi) y la cadena de descarga de Chromium de puppeteer
   (basic-ftp, extract-zip, glob, minimatch). No se alcanzan en runtime: el bot
