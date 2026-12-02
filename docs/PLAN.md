@@ -30,6 +30,9 @@
   sin el nombre. Un chat dado de baja no abre el panel. Las llaves nuevas son
   de 128 bits, se renuevan al dar de baja y con `/mbot llave nueva`. Headers
   contra iframes y `no-referrer`, ids del DELETE validados. Tests por HTTP.
+- ffmpeg en sandbox (2026-12-02): en el server corre adentro de `bwrap`, sin
+  red ni entorno, viendo solo su binario y la carpeta temporal del sticker. En
+  producción, sin `bwrap` funcionando, no se arman stickers.
 
 ## En curso
 
@@ -37,6 +40,9 @@
 
 ## Pendiente
 
+- **Baja — tope de memoria para ffmpeg.** Hoy lo acotan la cola (de a uno)
+  y el timeout de 60 s. Agregarlo si el server muestra presión de memoria;
+  ojo, `prlimit --as` puede romper ffmpeg por la memoria virtual de los hilos.
 - **Baja — alias en inglés de `/mbot llave nueva`** (`/mbot key new`) en
   `comandos-en.js`.
 - **Baja — CSP estricta en los paneles.** Hoy la CSP es solo

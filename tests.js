@@ -1107,6 +1107,13 @@ async function testsSticker() {
     let rechazado = false;
     try { await sticker.armarSticker({ mimetype: "application/x-mpegurl", data: png }); } catch { rechazado = true; }
     chequear(rechazado, "formato fuera de la lista no llega a ffmpeg");
+    // En el server ffmpeg corre en bwrap: sin red ni entorno, y la única
+    // carpeta escribible es la del sticker.
+    const [prog, argv] = sticker.comandoFfmpeg(["-i", "/x/in"], "/x", true);
+    const binds = argv.flatMap((a, i) => a === "--bind" ? [argv[i + 1]] : []);
+    chequear(prog === "/usr/bin/bwrap" && ["--unshare-all", "--clearenv", "--die-with-parent"].every((f) => argv.includes(f)) &&
+      JSON.stringify(binds) === '["/x"]' && argv.slice(argv.indexOf("--") + 2).join() === "-i,/x/in",
+      "ffmpeg en sandbox: sin red ni entorno, solo ve la carpeta del sticker");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

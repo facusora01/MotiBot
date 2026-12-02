@@ -1,5 +1,35 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — ffmpeg encerrado en bwrap
+
+**Qué se hizo.** ffmpeg abre archivos de cualquier miembro con decodificadores
+en C. Con `env: {}` (en #5) ya no veía las keys del entorno, pero un exploit
+igual podía leer el `.env`, la base, la sesión de WhatsApp y `~/.ssh`, y tenía
+red. Ahora `sticker.js` lo corre con `bwrap --unshare-all --clearenv
+--die-with-parent`: ve solo su binario (estático) y la carpeta temporal del
+sticker en `/dev/shm`. Al arrancar se prueba una vez que `bwrap` ande. Si no
+anda, en producción se rechazan los stickers ("No pude armar ese sticker") y
+fuera de producción ffmpeg corre directo con un aviso (Windows y el CI).
+
+**Decisiones de Facu.** `bwrap` y no `unshare` (que solo saca la red) ni
+`systemd-run`. Falla cerrado en producción. Sin tope de memoria por ahora. No
+se armó un módulo común con `imagen.js`: usan mecanismos distintos (permisos
+de Node frente a un binario nativo), así que sería un seam hipotético.
+
+**En el server.** Facu instaló `bubblewrap` 0.9.0 (`sudo` pide contraseña).
+Ubuntu 24.04 permite user namespaces sin root, así que bwrap corre sin
+privilegios.
+
+**Qué se probó.** En el server, con los mismos argumentos del código: sticker
+animado de un video con audio (2,9 s), volumedetect, opus y foto. Adentro del
+sandbox no se ve el `.env`, no hay `/bin` y la red da "Network is
+unreachable". También `sticker.js` de punta a punta en el server con
+`NODE_ENV=production`: animado con audio. La prueba encontró un bug: `--dev
+/dev` después del `--bind` tapaba la carpeta en `/dev/shm`; ahora va antes.
+`npm test` con un caso nuevo sobre los argumentos de bwrap.
+
+**Qué no se probó.** Un sticker real pedido por WhatsApp después del deploy.
+
 ## 2026-12-02 — Módulo de acceso al panel web
 
 **Qué se hizo.** Las rutas `/frases` e `/ideas`, la pantalla de llave y la
