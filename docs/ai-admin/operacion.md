@@ -26,7 +26,7 @@ Aparte: watchdog que reinicia si WhatsApp se cuelga y backup interno de `bot_ses
 ## Quién puede qué
 - Cualquiera: frases, cumples, ideas, `/mbot llm ...` por privado.
 - Admins del grupo: `add`, `remove`, `lang`, `clock`, `freq`, `use`, `phrase on|off`, `live`, `image on|off`, paneles web (`list`, `ideas list`).
-- Super admin (números de `SUPER_ADMINS`, en su chat privado): `/mbot stop` (apaga bot y túnel; se levanta de nuevo por SSH), `/mbot sync`, el panel `/admin ...` (groups, info, rename, disable, enable, leave, delete, say, phrase). Para los demás estos comandos no existen (no contestan).
+- Super admin (números de `SUPER_ADMINS`, en su chat privado): `/mbot stop` (apaga bot y túnel; se levanta de nuevo por SSH), el panel `/admin ...` (groups, info, rename, disable, enable, leave, delete, say, phrase). Para los demás estos comandos no existen (no contestan).
 
 ## Runbook
 El modelo no puede ejecutar nada: le dice al dueño qué correr en el servidor.

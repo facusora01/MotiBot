@@ -128,8 +128,7 @@ const HELP_SECRETO = `
 🔐 *Comandos reservados* _(solo vos)_
 
 *🚨 Emergencia:*
-▸ \`/mbot stop\` — Apagar motibot y el túnel (se vuelve a levantar por SSH)
-▸ \`/mbot sync\` — Sincronización global de grupos`;
+▸ \`/mbot stop\` — Apagar motibot y el túnel (se vuelve a levantar por SSH)`;
 
 const SEPARADOR = "━━━━━━━━━━━━━━━━━━━━";
 
@@ -138,7 +137,7 @@ const SEPARADOR = "━━━━━━━━━━━━━━━━━━━━"
 const NO_REGISTRADO = "❌ ¡Todavía no me adoptaron en este chat! Un admin tiene que usar `/mbot add` primero.";
 
 // ─── UTILS ────────────────────────────────────────────────────────────────────
-// Números/lids con permisos de emergencia (/mbot stop, sync, activación custom
+// Números/lids con permisos de emergencia (/mbot stop, activación custom
 // instantánea). Vienen del .env coma-separados — son teléfonos reales, no van
 // hardcodeados en un repo público.
 const SUPER_ADMINS = (process.env.SUPER_ADMINS || "")
@@ -1338,7 +1337,7 @@ async function handleCommand(message, client) {
     }
 
     // ── 1. Valid endpoints ──
-    const validAdminCommands = ["add", "remove", "lang", "use", "clock", "freq", "list", "llave", "sync"];
+    const validAdminCommands = ["add", "remove", "lang", "use", "clock", "freq", "list", "llave"];
     
     if (!validAdminCommands.includes(subcommand)) {
       return message.reply(`❓ ¡Epa! Ese comando no lo tengo en mi memoria. Usá \`/mbot help\` para ver mi manual de instrucciones.`);
@@ -1529,27 +1528,6 @@ async function handleCommand(message, client) {
       db.rotateGroupToken(groupId);
       return mandarLlave(message, client, groupId, "frases",
         "🔐 Llave del panel renovada. La anterior ya no abre nada: los admins tienen que pedirla de nuevo con `/mbot list`.");
-    }
-
-    if (subcommand === "sync") {
-      if (!(await esSuperAdmin(message))) {
-        return message.reply("⛔ Solo los super administradores pueden ejecutar la sincronización global.");
-      }
-
-      // require tardío (no al tope del archivo): index.js ya requiere este
-      // módulo, un require circular al tope devolvería un exports vacío.
-      const { syncGroups } = require("./index.js");
-      if (typeof syncGroups === 'function') {
-        await syncGroups();
-        const activeGroups = db.getActiveGroups();
-        return message.reply(
-          `🔄 *Sincronización completada*\n\n` +
-          `Grupos activos después de limpieza: ${activeGroups.length}\n` +
-          `Revisá la consola para ver los detalles de grupos removidos.`
-        );
-      } else {
-        return message.reply("⚠️ No se pudo ejecutar la sincronización. Intentá reiniciar el bot.");
-      }
     }
 
     return message.reply(`❓ ¡Epa! Ese comando no lo tengo en mi memoria. Usá \`/mbot help\` para ver mi manual de instrucciones.`);

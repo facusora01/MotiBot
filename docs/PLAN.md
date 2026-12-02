@@ -55,6 +55,7 @@
   español y en inglés.
 - Rotación de los logs de MotiBot en el server (2026-12-02): timer de systemd
   del usuario, 14 días (ver `docs/ai-admin/operacion.md`).
+- Borrado `/mbot sync` (2026-12-02): era código muerto.
 
 ## En curso
 
@@ -68,9 +69,6 @@
 - **Media — vaciar los logs viejos una vez.** Después del deploy de #10
   (logs sin datos personales): `pm2 flush motibot`. Los logs actuales guardan
   teléfonos y textos de antes; se pierde su historial.
-- **Baja — `/mbot sync` es código muerto.** No está en `allKnown`, así que
-  siempre contesta "comando desconocido". Decidir si se borra o se habilita
-  (solo super admin).
 - **Baja — CSP estricta en los paneles.** Hoy la CSP es solo
   `frame-ancestors 'none'`; los paneles usan scripts y handlers inline.
 - **Baja — vulnerabilidades que quedan en `npm audit`.** zod (por el SDK de

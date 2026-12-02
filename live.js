@@ -50,7 +50,7 @@ setInterval(() => {
 const { pareceCharla } = require("./comandos-en");
 const PALABRAS_COMANDO = new Set([
   "help", "status", "time", "add", "remove", "lang", "use", "clock", "freq",
-  "list", "sync", "stop", "phrase", "frases", "live", "llm", "modelos", "borrar",
+  "list", "stop", "phrase", "frases", "live", "llm", "modelos", "borrar",
   "new", "birthday", "idea", "ideas", "admin", "image", "imagen", "sticker",
   // Los alias del otro idioma (ver comandos-en.js).
   ...require("./comandos-en").PALABRAS_EN,

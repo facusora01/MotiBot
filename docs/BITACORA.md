@@ -1,5 +1,17 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Fuera `/mbot sync`
+
+**Qué se hizo.** Se borró `/mbot sync`: no estaba en `allKnown`, así que
+siempre contestaba "comando desconocido" y su rama nunca corría. Salió de
+`validAdminCommands`, del menú del super admin, de las palabras de comando del
+live y de la documentación. `syncGroups` (index.js) queda: corre al arrancar.
+Ya no se exporta, porque solo la usaba ese comando.
+
+**Decisión de Facu.** Borrarlo, no habilitarlo.
+
+**Qué se probó.** `npm test`.
+
 ## 2026-12-02 — Rotación de los logs en el server
 
 **Qué se hizo.** En el server, fuera del repo: `logrotate` del sistema con un
