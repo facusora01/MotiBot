@@ -653,7 +653,10 @@ async function atenderSticker(message) {
     const chat = message.fromMe ? message.to : message.from;
     console.log(`\n🖼️ [${new Date().toLocaleTimeString("es-AR")}] Sticker pedido en ${chat}: "${message.body}"`);
     const grupo = db.getGroup(chat);
-    if (!grupo || !grupo.active) return console.log("   ↳ grupo no adoptado, no contesto");
+    if (!grupo || !grupo.active) {
+      console.log("   ↳ grupo no adoptado");
+      return conTimeout(message.reply("❌ ¡Todavía no me adoptaron en este equipo!\nAlguien con permisos tiene que usar `/mbot add`."), REPLY_TIMEOUT, "respuesta de sticker");
+    }
     const r = await sticker.comandoSticker(message);
     console.log(`   ↳ ${r.webp ? `sticker ${r.animado ? "animado" : "estático"}${r.audio ? " + audio" : ""}` : "sin sticker"}${r.texto ? ` / ${r.texto.split("\n")[0]}` : ""}`);
     if (r.webp) {
