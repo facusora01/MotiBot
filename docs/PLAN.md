@@ -13,6 +13,7 @@
 - Stickers (`/mbot sticker`, 2026-12-02): estático, animado y animado con
   sonido (campo `stickerAudio`), sin el recuadro de WhatsApp y con nombre
   Motibot. Responder a un sticker lo rehace con su animación y sonido.
+  Animación y audio de hasta 10 s (antes se cortaban en 4,8 s).
 
 ## En curso
 
@@ -26,6 +27,8 @@
 - **Baja — limpiar las tablas de granos de la base de producción.** Solo si
   algún día molestan. Antes, sacar un backup y exportar `matba_history` y
   `market_history` para `motibot-granos`.
+- **Media — probar un sticker de 10 s con audio desde un video** en Android:
+  que suene entero.
 - **Media — probar `/mbot image`** después del parche de `__x_id`: sin el
   parche el envío de imágenes fallaba.
 - **Baja — sacar el parche de `__x_id` de `index.js`** cuando whatsapp-web.js

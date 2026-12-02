@@ -27,11 +27,11 @@ for (const f of require("fs").readdirSync(TEMP)) {
 
 const NOMBRE = "Motibot";
 // Segundos de animación, y de audio: los dos duran lo mismo para no
-// desfasarse. Android no reproduce el audio de un sticker animado de 5 s o
-// más, y el relleno de opus pasa un poco lo que se corta: queda margen.
-const DURACION = 4.8;
+// desfasarse. 10 s es el tope de WhatsApp para un sticker animado; un sticker
+// con sonido hecho en Android trae animación y audio de 10 s y suena bien.
+const DURACION = 10;
 const MAX_ENTRADA = 16 * 1024 * 1024; // bytes del archivo original
-const TIMEOUT = 30 * 1000;
+const TIMEOUT = 60 * 1000; // un intento de 10 s de un 1080p tarda ~16 s en el server
 // Límites de WhatsApp: más grande que esto, el sticker no se muestra.
 const MAX_ESTATICO = 100 * 1024;
 const MAX_ANIMADO = 500 * 1024;
@@ -88,11 +88,11 @@ async function armarSticker(media, { sonido = false } = {}) {
     await fs.writeFile(src, entrada);
 
     let webp, duracion;
-    // Se baja la calidad, y en los animados también los cuadros por segundo y
-    // la duración, hasta que entre en el límite de WhatsApp. Un video con
+    // Se baja la calidad, y en los animados también los cuadros por segundo y,
+    // como último recurso, la duración, hasta que entre en el límite de WhatsApp. Un video con
     // mucho detalle no entra a 15 fps ni con la calidad al mínimo.
     const intentos = animado
-      ? [[15, 50, DURACION], [10, 30, DURACION], [10, 5, DURACION], [8, 0, 4], [6, 0, 3]]
+      ? [[15, 50, DURACION], [10, 30, DURACION], [10, 5, DURACION], [8, 0, DURACION], [8, 0, 7], [6, 0, 5]]
       : [[0, 80], [0, 60], [0, 40], [0, 20]];
     for (const [fps, q, seg] of intentos) {
       await ffmpeg(animado

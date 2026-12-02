@@ -1,5 +1,25 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Stickers de hasta 10 s
+
+**Qué se hizo.** Los stickers animados (con o sin audio) salían cortados a
+4,8 s. Facu rehízo con `/mbot sticker` un sticker con sonido hecho en Android
+que suena bien, y se leyó desde el Chrome del server: animación de 10 s (150
+cuadros a 15 fps) y audio de 10 s, opus mono 48 kHz a ~71 kbps. El tope de
+"menos de 5 s" era falso: el "Couldn't play sticker sound" de antes venía de
+otra cosa (lo más probable, `duration` como texto, ya arreglado). Ahora
+animación y audio van a 10 s; si no entra en 500 KB se bajan calidad y fps, y
+recién al final la duración (7 s, 5 s). El timeout de ffmpeg pasó de 30 a
+60 s: un intento de 10 s de un 1080p tarda ~16 s en el server.
+
+**Qué se probó.** `npm test`: un video de 12 s sale con animación y audio de
+10 s. Medido en el server el tiempo de un 1080p.
+
+**Qué no se probó.** Que Android reproduzca el audio de 10 s de un sticker
+armado por el bot desde un video (sí suena el de 10 s rehecho tal cual).
+
+**Por dónde seguir.** Probar en WhatsApp real un video largo con audio.
+
 ## 2026-12-01/02 — Stickers (`/mbot sticker`)
 
 **Qué se hizo.** Un solo comando, `/mbot sticker`, de epígrafe en una foto,
@@ -16,8 +36,9 @@ código de WA Web). El audio no va dentro del WebP: es un adjunto aparte que
 viaja en el campo `stickerAudio` del mismo mensaje (en el proto,
 `stickerMessage.audioMessage`). El bot sube el ogg con `processMediaData` de
 la página y manda el sticker con `options.extra = { stickerAudio }`.
-Android solo reproduce el audio si dura **menos de 5 s**: con 5 s justos
-mostraba "Couldn't play sticker sound". Se corta en 4,8 s, opus mono 48 kHz,
+~~Android solo reproduce el audio si dura menos de 5 s~~ (falso, ver la
+entrada de arriba: van hasta 10 s). Con 5 s justos mostraba "Couldn't play
+sticker sound". Se corta en 4,8 s, opus mono 48 kHz,
 perfil voz, 32 kbps (no se aisló si importó la duración o la codificación).
 La animación dura lo mismo que el audio (4,8 s, o lo que haya quedado si se
 acortó para entrar en 500 KB): con la animación a 6 s se desfasaban en cada

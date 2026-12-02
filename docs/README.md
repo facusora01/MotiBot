@@ -14,7 +14,8 @@ que importan para retomarlo.
 - **Stickers propios, sin el conversor de WhatsApp (2026-12).** ffmpeg arma
   el WebP 512x512 transparente (el conversor de WA Web deja un recuadro
   blanco). Los stickers con sonido llevan el audio como adjunto aparte en el
-  campo `stickerAudio`, y Android solo lo reproduce si dura menos de 5 s.
+  campo `stickerAudio`. Animación y audio duran hasta 10 s, el tope de
+  WhatsApp, y los dos lo mismo para no desfasarse.
   Detalle en la bitácora del 2026-12-01/02.
 - **Los archivos de la gente nunca se guardan (regla de Facu, 2026-12-01).**
   Fotos, videos, audios y documentos se usan y se descartan: nada a la base,
