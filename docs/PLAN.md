@@ -15,7 +15,8 @@
   Motibot. Responder a un sticker lo rehace con su animación y sonido.
   Cuadrados 1:1, recortados al centro.
   Animación y audio de hasta 10 s (antes se cortaban en 4,8 s). Cola de
-  pedidos: el que espera recibe su posición y el tiempo estimado.
+  pedidos: el que espera recibe su posición y el tiempo estimado, con un
+  promedio aparte para fotos y para videos, y contando el envío.
 - Las 7 alertas de code scanning de GitHub (2026-12-02): nombre del grupo
   escapado en el `<title>` de los paneles, valores metidos en `<script>` con
   `jsStr`, límite de 60 pedidos cada 15 min por IP en `/frases`, `/ideas` y
@@ -87,6 +88,9 @@
   `market_history` para `motibot-granos`.
 - **Media — probar un sticker de 10 s con audio desde un video** en Android:
   que suene entero.
+- **Media — probar la estimación de la cola** con 2 o 3 videos en fila y
+  ajustar los valores iniciales (8 s y 45 s) con los segundos que ahora
+  muestra el log.
 - **Media — probar `/mbot image`** después del parche de `__x_id`: sin el
   parche el envío de imágenes fallaba.
 - **Baja — sacar el parche de `__x_id` de `index.js`** cuando whatsapp-web.js

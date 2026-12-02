@@ -201,39 +201,45 @@ const MIN_LIBRE = 300 * 1024 * 1024;
 // y al que pide se le dice su posición y cuánto falta más o menos. En la cola
 // solo está el mensaje: el archivo se baja recién cuando le toca.
 const MAX_COLA = 10;
-const cola = []; // { tarea, resolve }
-let ocupado = false;
-let inicioActual = 0;
-let promedio = 20 * 1000; // ms que tarda un sticker; se ajusta con cada uno
+const cola = []; // { tarea, resolve, animado }
+let actual = null; // el que se está armando: { animado, inicio }
+// ms que tarda un sticker de punta a punta (bajarlo, convertirlo y mandarlo),
+// por tipo: una foto tarda segundos y un video con audio casi un minuto, y
+// con un solo promedio una foto previa hacía prometer la mitad del tiempo.
+// Se ajustan con cada uno.
+const promedio = { estatico: 8 * 1000, animado: 45 * 1000 };
+const estimado = (animado) => promedio[animado ? "animado" : "estatico"];
 
 function siguiente() {
-  if (ocupado || !cola.length) return;
-  ocupado = true;
-  inicioActual = Date.now();
-  const { tarea, resolve } = cola.shift();
-  tarea().then(resolve, (e) => resolve({ error: e })).finally(() => { ocupado = false; siguiente(); });
+  if (actual || !cola.length) return;
+  const { tarea, resolve, animado } = cola.shift();
+  actual = { animado, inicio: Date.now() };
+  tarea().then(resolve, (e) => resolve({ error: e })).finally(() => { actual = null; siguiente(); });
 }
 
 // Corre tarea() cuando le toca. Si tiene que esperar, avisar(posición, ms
 // estimados hasta tener el sticker) antes de quedarse esperando.
-function ponerEnCola(tarea, avisar) {
-  if (ocupado || cola.length) {
+function ponerEnCola(tarea, avisar, animado = false) {
+  if (actual || cola.length) {
     if (cola.length >= MAX_COLA) return Promise.resolve({ lleno: true });
-    const resta = Math.max(promedio - (Date.now() - inicioActual), 3000);
-    avisar?.(cola.length + 1, resta + (cola.length + 1) * promedio);
+    const resta = actual ? Math.max(estimado(actual.animado) - (Date.now() - actual.inicio), 3000) : 0;
+    avisar?.(cola.length + 1, [...cola, { animado }].reduce((ms, c) => ms + estimado(c.animado), resta));
   }
-  return new Promise((resolve) => { cola.push({ tarea, resolve }); siguiente(); });
+  return new Promise((resolve) => { cola.push({ tarea, resolve, animado }); siguiente(); });
 }
 
-function anotarDuracion(ms) {
-  promedio = Math.round(promedio * 0.7 + ms * 0.3);
+function anotarDuracion(ms, animado) {
+  const tipo = animado ? "animado" : "estatico";
+  promedio[tipo] = Math.round(promedio[tipo] * 0.7 + ms * 0.3);
 }
 
 const enPalabras = (ms) => ms < 60000 ? `${Math.max(5, Math.round(ms / 5000) * 5)} segundos` : `${Math.round(ms / 60000)} min`;
 
-// Devuelve { texto } o { webp, audio? }. Lo manda index.js. avisar(texto)
-// contesta enseguida, para decirle al que pide que está en la cola.
-async function comandoSticker(message, { avisar } = {}) {
+// Devuelve { texto } o { webp, audio? }. avisar(texto) contesta enseguida,
+// para decirle al que pide que está en la cola. enviar(r) manda el sticker
+// (lo da index.js) y corre adentro del turno: subir el audio y mandarlo es
+// parte de lo que espera el que sigue, y del tiempo que se le promete.
+async function comandoSticker(message, { avisar, enviar } = {}) {
   if (String(message.body || "").trim().split(/\s+/).length > 2) return { texto: USO };
 
   let fuente = message.hasMedia ? message : null;
@@ -248,8 +254,17 @@ async function comandoSticker(message, { avisar } = {}) {
   const d = fuente._data || {};
   if (d.size > MAX_ENTRADA) return { texto: "❌ Ese archivo es muy pesado. Probá con uno de menos de 16 MB." };
 
-  const r = await ponerEnCola(() => armarDesde(fuente, d), (pos, ms) =>
-    avisar?.(`⏳ Estoy armando otro sticker. Te anoté en la cola: estás *${pos}°*. Te lo mando en unos ${enPalabras(ms)}.`));
+  // Lo que se ve antes de bajarlo: video o GIF tarda como animado.
+  const animado = d.type === "video" || d.isGif || /^video\/|gif/.test(String(d.mimetype || ""));
+  const r = await ponerEnCola(async () => {
+    const inicio = Date.now();
+    const s = await armarDesde(fuente, d);
+    if (s.webp) await enviar?.(s);
+    // Rehacer un sticker no pasa por ffmpeg: no cuenta para el promedio.
+    if (s.webp && !s.rehecho) anotarDuracion(Date.now() - inicio, s.animado);
+    return s;
+  }, (pos, ms) =>
+    avisar?.(`⏳ Estoy armando otro sticker. Te anoté en la cola: estás *${pos}°*. Te lo mando en unos ${enPalabras(ms)}.`), animado);
   if (r.lleno) return { texto: "⏳ Hay muchos stickers en la cola. Probá en un ratito." };
   if (r.error) {
     console.error("❌ Error armando sticker:", r.error.message);
@@ -260,7 +275,6 @@ async function comandoSticker(message, { avisar } = {}) {
 
 async function armarDesde(fuente, d) {
   if (os.freemem() < MIN_LIBRE) return { texto: "⏳ El server anda justo de memoria, probá en un ratito." };
-  const inicio = Date.now();
   // La bajada de archivos.js: la de la librería falla con algunos videos.
   const media = await require("./archivos").bajar(fuente);
   if (!media) return { texto: "❌ No pude bajar ese archivo. Probá mandarlo de nuevo." };
@@ -268,12 +282,10 @@ async function armarDesde(fuente, d) {
   // cambia el nombre a Motibot. ffmpeg no lee WebP animado, y así el audio
   // es el mismo que subió el que lo creó.
   if (fuente.type === "sticker" && tipoBase(media.mimetype) === "image/webp") {
-    return { webp: media.data, animado: Boolean(d.isAnimated), stickerAudio: d.stickerAudio || null };
+    return { webp: media.data, animado: Boolean(d.isAnimated), stickerAudio: d.stickerAudio || null, rehecho: true };
   }
   if (!DEMUXER[tipoBase(media.mimetype)]) return { texto: "❌ Solo puedo hacer stickers de fotos, videos y GIFs." };
-  const r = await armarSticker(media, { sonido: true });
-  anotarDuracion(Date.now() - inicio); // solo los que pasan por ffmpeg: rehacer uno es instantáneo
-  return r;
+  return armarSticker(media, { sonido: true });
 }
 
 module.exports = { armarSticker, comandoFfmpeg, comandoSticker, ponerEnCola, esPedidoDeSticker, NOMBRE, USO };
