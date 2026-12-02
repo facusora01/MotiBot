@@ -1,5 +1,27 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Prueba real de stickers y tres arreglos de logs
+
+**Qué se probó.** Facu mandó en el grupo TEST una foto y un video con
+`/mbot sticker`: salió el estático en 4 s y el animado con audio en 10 s, con
+ffmpeg dentro de bwrap (en producción no se arma sin él). La cola no se probó:
+la foto terminó antes de que llegara el video. El panel web también se probó
+en Chrome por el túnel: login uniforme, canje de la llave a cookie, cabeceras,
+validación del borrado y cerrar sesión.
+
+**Qué se hizo.** Tres cosas que se vieron en el log de esa prueba:
+
+- TEST figuraba como "Equipo 0591": se adoptó cuando WhatsApp no dejó leer el
+  nombre, y el reintento solo corría al listar con `/admin`. Ahora
+  `recuperarNombres` corre también en cada arranque.
+- La línea de "Sticker pedido" mostraba `?` en vez del nombre: se arma
+  después de buscar el grupo.
+- La hora del log salía en UTC y en 12 h sin a. m./p. m. (las 18:16 eran
+  "09:16"): `horaParaLog` la da en Argentina y en 24 h.
+
+**Qué no se probó.** El nombre recuperado al arrancar: depende de que
+WhatsApp tenga el chat cargado en `ready`. Si sigue "Equipo 0591" después del
+deploy, `/mbot add` en TEST o `/admin groups` lo reintentan.
 ## 2026-12-02 — Grupos viejos sin el teléfono del creador en los logs
 
 **Qué se hizo.** Después del deploy de #3 a #14, el log de arranque seguía

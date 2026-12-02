@@ -59,6 +59,12 @@
 - Borrado `/mbot sync` (2026-12-02): era código muerto.
 - Grupos viejos sin el teléfono del creador en los logs (2026-12-02):
   `…4455-1600000000@g.us`; los grupos nuevos van enteros.
+- Logs con hora de Argentina en 24 h y con el nombre del grupo en los
+  stickers; los nombres de relleno se reintentan al arrancar (2026-12-02).
+- Prueba real de stickers (2026-12-02): foto 4 s, video con audio 10 s.
+- Prueba del panel web en el navegador (2026-12-02).
+- Logs viejos vaciados con `pm2 flush motibot` (2026-12-02), después del
+  deploy que tapa los teléfonos de los grupos viejos.
 - Pedido de crédito en el README (2026-12-02): se agradece mencionar a
   facusora01; la licencia sigue siendo MIT.
 
@@ -68,12 +74,13 @@
 
 ## Pendiente
 
+- **Baja — probar la cola de stickers en WhatsApp.** Mandar 2 o 3 videos
+  seguidos y comparar el tiempo prometido con el real.
+- **Baja — renovar las llaves viejas del panel.** Los 5 grupos tienen la de
+  64 bits; `/mbot llave nueva` en cada uno da la de 128.
 - **Baja — tope de memoria para ffmpeg.** Hoy lo acotan la cola (de a uno)
   y el timeout de 60 s. Agregarlo si el server muestra presión de memoria;
   ojo, `prlimit --as` puede romper ffmpeg por la memoria virtual de los hilos.
-- **Media — vaciar los logs viejos una vez.** Después del deploy del arreglo de
-  grupos viejos (logs sin datos personales): `pm2 flush motibot`. Los logs actuales guardan
-  teléfonos y textos de antes; se pierde su historial.
 - **Baja — CSP estricta en los paneles.** Hoy la CSP es solo
   `frame-ancestors 'none'`; los paneles usan scripts y handlers inline.
 - **Baja — vulnerabilidades que quedan en `npm audit`.** zod (por el SDK de
