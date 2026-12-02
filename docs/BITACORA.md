@@ -34,6 +34,12 @@ probarlo apareció un bug: "sticker" faltaba en `PALABRAS_COMANDO` de
 se iba al LLM como pregunta. Se sumó, con un test, y ahora cada pedido de
 sticker deja una línea en el log.
 
+Probándolo en el grupo TEST salieron dos fallas más. `message.downloadMedia()`
+de la librería fallaba con los videos (error "t" de la página): ahora se usa
+`bajar()` de `archivos.js`, que ya andaba para el LLM. Y un video con mucho
+detalle no entraba en 500 KB ni con la calidad al mínimo: ahora también se
+bajan los fps (15 → 6) y, en el último intento, la duración (6 → 3 s).
+
 **Por dónde seguir.** Probar los tres tipos en un grupo.
 
 ## 2026-12-01 — Borrado de los chats sin frases, y bot caído
