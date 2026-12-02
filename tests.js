@@ -1059,7 +1059,7 @@ async function testsSticker() {
     const png = generar("a.png", ["-f", "lavfi", "-i", "testsrc=size=800x400", "-frames:v", "1"]);
     const mudo = generar("b.mp4", ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=25", "-t", "3", "-pix_fmt", "yuv420p"]);
     const conAudio = generar("c.mp4", ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=25", "-f", "lavfi", "-i", "sine=f=440",
-      "-t", "8", "-pix_fmt", "yuv420p", "-shortest"]);
+      "-t", "12", "-pix_fmt", "yuv420p", "-shortest"]);
     const esWebp = (b64) => { const b = Buffer.from(b64, "base64"); return b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP"; };
     const animada = (b64) => Buffer.from(b64, "base64").includes("ANIM");
 
@@ -1068,12 +1068,12 @@ async function testsSticker() {
     const a = await sticker.armarSticker({ mimetype: "video/mp4", data: mudo }, { sonido: true });
     chequear(esWebp(a.webp) && animada(a.webp) && !a.audio, "video mudo → animado, sin audio");
     const s = await sticker.armarSticker({ mimetype: "video/mp4", data: conAudio }, { sonido: true });
-    // Android no reproduce el audio de un sticker animado de 5 s o más.
+    // Un video de 12 s se corta en 10 s, el tope de WhatsApp: ni más, ni menos.
     const ogg = Buffer.from(s.audio || "", "base64");
     const ultima = ogg.lastIndexOf("OggS");
     const segundos = ultima >= 0 ? (Number(ogg.readBigUInt64LE(ultima + 6)) - ogg.readUInt16LE(ogg.indexOf("OpusHead") + 10)) / 48000 : 99;
-    chequear(esWebp(s.webp) && ogg.toString("ascii", 0, 4) === "OggS" && segundos < 5,
-      `video con audio → animado + audio ogg/opus de menos de 5 s (${segundos.toFixed(2)} s)`);
+    chequear(esWebp(s.webp) && ogg.toString("ascii", 0, 4) === "OggS" && segundos > 9.9 && segundos < 10.1,
+      `video con audio → animado + audio ogg/opus de 10 s (${segundos.toFixed(2)} s)`);
     // La animación dura lo mismo que el audio: si no, se desfasan en cada
     // vuelta. Suma de las duraciones de los cuadros (ANMF, 24 bits en ms).
     const w = Buffer.from(s.webp, "base64");
