@@ -35,6 +35,9 @@ const TIMEOUT = 60 * 1000; // un intento de 10 s de un 1080p tarda ~16 s en el s
 // Límites de WhatsApp: más grande que esto, el sticker no se muestra.
 const MAX_ESTATICO = 100 * 1024;
 const MAX_ANIMADO = 500 * 1024;
+// Pico de volumen por debajo del cual el audio cuenta como silencio. Ceros
+// puros dan -91 dB; un ruido de fondo apenas audible ronda -50.
+const SILENCIO_DB = -60;
 
 // El demuxer va fijo según el tipo: ffmpeg nunca adivina el formato. Así un
 // "video" que en realidad es una playlist HLS (que podría leer archivos del
@@ -54,11 +57,13 @@ const DEMUXER = {
 const AJUSTE =
   "scale=512:512:force_original_aspect_ratio=increase,crop=512:512,format=rgba";
 
-function ffmpeg(args) {
+// Devuelve el stderr: con nivel "info" ahí vienen los resultados de filtros
+// como volumedetect.
+function ffmpeg(args, nivel = "error") {
   return new Promise((resolve, reject) => {
-    execFile(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...args],
+    execFile(FFMPEG, ["-hide_banner", "-loglevel", nivel, "-y", ...args],
       { timeout: TIMEOUT, maxBuffer: 1024 * 1024, windowsHide: true },
-      (err, _out, stderr) => err ? reject(new Error(String(stderr || err.message).trim().split("\n").pop())) : resolve());
+      (err, _out, stderr) => err ? reject(new Error(String(stderr || err.message).trim().split("\n").pop())) : resolve(String(stderr)));
   });
 }
 
@@ -112,6 +117,12 @@ async function armarSticker(media, { sonido = false } = {}) {
     if (sonido && animado) {
       const ogg = path.join(dir, "out.ogg");
       try {
+        // Un video "sin sonido" muchas veces trae la pista igual, en silencio
+        // (grabado muteado, o editado). Sin esto salía un sticker con sonido
+        // que no suena. Sin pista, ffmpeg falla acá y cae al catch.
+        const info = await ffmpeg([...leer, "-t", String(duracion), "-vn", "-af", "volumedetect", "-f", "null", "-"], "info");
+        const pico = Number(info.match(/max_volume:\s*(-?[\d.]+|-inf) dB/)?.[1]?.replace("-inf", "-Infinity"));
+        if (!(pico > SILENCIO_DB)) throw new Error("audio en silencio");
         // Como los audios de los stickers con sonido de Android: opus mono a
         // 48 kHz, perfil de voz, ~32 kbps, sin metadatos.
         // Mismo corte que la animación que entró (puede haberse acortado).
@@ -119,7 +130,7 @@ async function armarSticker(media, { sonido = false } = {}) {
           "-c:a", "libopus", "-application", "voip", "-b:a", "32k", "-avoid_negative_ts", "make_zero", "-f", "ogg", ogg]);
         const a = await fs.readFile(ogg);
         if (a.length > 200) audio = a.toString("base64"); // ogg vacío = sin pista de audio
-      } catch { /* el video no tiene audio */ }
+      } catch { /* el video no tiene audio, o está en silencio */ }
     }
 
     return { webp: webp.toString("base64"), audio, animado };
