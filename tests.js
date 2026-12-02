@@ -1071,6 +1071,7 @@ async function runTests() {
     await testsLlm();
     await testsSticker();
     await testsPanelWeb();
+    testsLogPrivado();
 
   } catch (err) {
     console.error("\n❌ FALLO GLOBAL:", err.message);
@@ -1275,3 +1276,18 @@ async function testsPanelWeb() {
 }
 
 runTests();
+
+// Los logs de PM2 no guardan teléfonos, nombres de personas ni texto de los
+// comandos (ISO 27701): solo los últimos 4 dígitos para seguir un caso.
+function testsLogPrivado() {
+  console.log("--- Test: logs sin datos personales ---");
+  const l = require("./log-privado");
+  chequear(l.ocultarId("5491122334455@c.us") === "…4455@c.us" && l.ocultarId("98765432101234@lid") === "…1234@lid" &&
+    l.ocultarId("120363@g.us") === "120363@g.us", "ids de persona tapados, grupos enteros");
+  chequear(l.ocultarIds("remitente [5491122334455, 98765432101234@lid]") === "remitente […4455, …1234@lid]",
+    "ids sueltos dentro de un texto, tapados");
+  chequear(l.chatParaLog("5491122334455@c.us", "Juan Pérez") === "…4455@c.us" && l.chatParaLog("1203@g.us", "Amigos") === "Amigos (1203@g.us)",
+    "un chat privado va sin el nombre de la persona");
+  chequear(l.comandoParaLog("/mbot new La frase de alguien") === "/mbot new …" && l.comandoParaLog("/mbot list") === "/mbot list",
+    "de un comando solo se loguean las dos primeras palabras");
+}

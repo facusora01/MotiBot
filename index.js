@@ -37,6 +37,7 @@ const qrcode = require("qrcode-terminal");
 const cron = require("node-cron");
 const fs = require("fs");
 const path = require("path");
+const { ocultarId, chatParaLog, comandoParaLog } = require("./log-privado");
 const db = require("./database");
 const { getPhraseInstant, iniciarPool } = require("./phrases");
 const { handleCommand, handleReaction, esSuperAdmin } = require("./commands");
@@ -131,12 +132,12 @@ async function sendDailyPhrases(client, specificGroupId = null) {
 
       const mensaje = formatMessage(frase, isCustom);
       // timeout: un send trabado no debe frenar el resto de los grupos de este tick.
-      await conTimeout(client.sendMessage(group.group_id, mensaje), REPLY_TIMEOUT, `envío a ${group.group_name}`);
+      await conTimeout(client.sendMessage(group.group_id, mensaje), REPLY_TIMEOUT, `envío a ${chatParaLog(group.group_id, group.group_name)}`);
 
       const ahora = new Date().toLocaleString("es-AR");
-      console.log(`✉️  [${ahora}] → ${group.group_name}: "${frase.texto.slice(0, 50)}..."`);
+      console.log(`✉️  [${ahora}] → ${chatParaLog(group.group_id, group.group_name)}`);
     } catch (error) {
-      console.error(`❌ Error enviando a ${group.group_name}:`, error.message);
+      console.error(`❌ Error enviando a ${chatParaLog(group.group_id, group.group_name)}:`, error.message);
     }
   }
 }
@@ -202,14 +203,14 @@ async function enviarCumpleanios(client, group) {
       await conTimeout(
         client.sendMessage(group.group_id, mensaje, { mentions: cumple.user_id ? [cumple.user_id] : [] }),
         REPLY_TIMEOUT,
-        `cumple de ${nombre}`
+        "saludo de cumple"
       );
 
       // Recién acá: si el envío falló, mañana no lo damos por saludado.
       db.markBirthdayGreeted(group.group_id, cumple.user_id, hoy.iso);
-      console.log(`🎂 [${hoy.iso}] Saludo enviado a ${nombre} en ${group.group_name}`);
+      console.log(`🎂 [${hoy.iso}] Saludo de cumple enviado en ${chatParaLog(group.group_id, group.group_name)}`);
     } catch (error) {
-      console.error(`❌ Error saludando a ${cumple.name} en ${group.group_name}:`, error.message);
+      console.error(`❌ Error saludando un cumple en ${chatParaLog(group.group_id, group.group_name)}:`, error.message);
     }
   }
 }
@@ -375,7 +376,8 @@ client.on("qr", (qr) => {
 
 client.on("code", (code) => {
   ultimoPairingCode = code;
-  console.log(`🔑 Código de vinculación vigente: ${code}`);
+  // El código no va al log: es una credencial. Se ve en /pair.
+  console.log("🔑 Hay un código de vinculación nuevo (se ve en /pair).");
 });
 
 // 'authenticated' llega cuando WhatsApp acepta el QR o el código; 'ready',
@@ -453,7 +455,7 @@ client.on("ready", async () => {
 
   const groups = db.getActiveGroups();
   console.log(`📋 Grupos activos: ${groups.length}`);
-  groups.forEach((g) => console.log(`   • ${g.group_name} (${g.group_id})`));
+  groups.forEach((g) => console.log(`   • ${chatParaLog(g.group_id, g.group_name)}`));
 
   // Evita apilar otro cron si 'ready' redispara tras reconexión.
   if (cronRegistrado) {
@@ -694,7 +696,7 @@ async function atenderSticker(message) {
 
   try {
     const chat = message.fromMe ? message.to : message.from;
-    console.log(`\n🖼️ [${new Date().toLocaleTimeString("es-AR")}] Sticker pedido en ${chat}: "${message.body}"`);
+    console.log(`\n🖼️ [${new Date().toLocaleTimeString("es-AR")}] Sticker pedido en ${chatParaLog(chat)}`);
     const grupo = db.getGroup(chat);
     if (!grupo || !grupo.active) {
       console.log("   ↳ grupo no adoptado");
@@ -815,9 +817,9 @@ async function processMessage(message) {
     const sinKeys = taparKeys(body);
     const logBody = sinKeys.length > 100 ? sinKeys.slice(0, 100) + "... (recortado)" : sinKeys;
 
-    console.log(`\n🚀 [${new Date().toLocaleTimeString("es-AR")}] Comando detectado de ${from}: "${logBody}"`);
+    console.log(`\n🚀 [${new Date().toLocaleTimeString("es-AR")}] Comando detectado de ${ocultarId(from)}: "${comandoParaLog(logBody)}"`);
 
-    await conTimeout(handleCommand(message, client), REPLY_TIMEOUT, `comando "${logBody}"`);
+    await conTimeout(handleCommand(message, client), REPLY_TIMEOUT, `comando "${comandoParaLog(logBody)}"`);
     timeoutsReplySeguidos = 0; // respondió ok → la página está sana
   } catch (error) {
     console.error("❌ Error en processMessage:", error.message);

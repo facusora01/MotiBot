@@ -13,6 +13,7 @@
 // sin poder empezar con "/" ni "@" y con la firma del modelo al final (ver
 // llm-protocol.js).
 const db = require("./database");
+const { ocultarId } = require("./log-privado");
 const llm = require("./llm");
 const llmApi = require("./llm-api");
 const P = require("./llm-protocol");
@@ -387,7 +388,7 @@ async function responder(message, client, { pregunta, citado, archivo = false })
     if (conMemoria) recordar(groupId, llmId, turno, textoDeRespuesta(final));
     return final;
   } catch (e) {
-    console.warn(`⚠️ [live] El LLM #${llmId} no respondió en ${groupId}:`, e.message);
+    console.warn(`⚠️ [live] El LLM #${llmId} no respondió en ${ocultarId(groupId)}:`, e.message);
     if (e.message === "desconectado" && privado) return "🔌 Tu LLM se desconectó mientras pensaba. Probá de nuevo en un rato.";
     if (e.message === "desconectado") {
       db.borrarGroupLive(groupId);
@@ -604,7 +605,7 @@ async function comandoLlm(message, client, arg, crudo = "") {
 
   // Solo y sin formato, para copiarlo con un toque.
   await client.sendMessage(chat, token);
-  console.log(`🧠 [llm] Token ${anterior ? "rotado" : "nuevo"} para el LLM #${agente.id} (${nombre || clave}).`);
+  console.log(`🧠 [llm] Token ${anterior ? "rotado" : "nuevo"} para el LLM #${agente.id} (${ocultarId(clave)}).`);
 }
 
 // Manda un mensaje al privado de quien escribió en el grupo. Si WhatsApp no
@@ -723,7 +724,7 @@ async function comandoLlmApi(message, client, crudo) {
     const nombre = await cmd().nombreDeMensaje(client, message);
     const fila = db.guardarLlmKey(clave, ids.lid, nombre || null, PROVIDER,
       modelo || llmApi.PROVIDERS[PROVIDER].modeloDefault, llmApi.cifrar(key), llmApi.pista(key));
-    console.log(`🔑 [live] Key de Claude #${fila.id} guardada para ${nombre || clave}.`);
+    console.log(`🔑 [live] Key de Claude #${fila.id} guardada para ${ocultarId(clave)}.`);
     return message.reply(
       `🔑 *Key de Claude guardada* (\`${fila.key_hint}\`)\n\n` +
       `🧠 Modelo: *${fila.model}*\n\n` +
@@ -1092,10 +1093,10 @@ async function comandoImagen(message, client) {
     const dueno = P.limpiarRespuesta(elegido.owner_name || "alguien del grupo").replace(/\s+/g, " ").slice(0, 60);
     // Termina con la firma de siempre: así el bot la reconoce como suya.
     const caption = `🎨 _${prompt.slice(0, 150)}_\n\n_— imagen · LLM de ${dueno} · pedida por ${pedidoPor}_`;
-    console.log(`🎨 [live] Imagen ${limpia.width}x${limpia.height} en ${groupId} con el LLM #${elegido.id}.`);
+    console.log(`🎨 [live] Imagen ${limpia.width}x${limpia.height} en ${ocultarId(groupId)} con el LLM #${elegido.id}.`);
     return { imagen: { data: limpia.data, caption } };
   } catch (e) {
-    console.warn(`⚠️ [live] No salió la imagen en ${groupId} (LLM #${elegido.id}):`, e.message);
+    console.warn(`⚠️ [live] No salió la imagen en ${ocultarId(groupId)} (LLM #${elegido.id}):`, e.message);
     if (e.message === "timeout") return { texto: "⌛ La imagen tardó demasiado. Probá de nuevo en un rato." };
     if (e.message === "desconectado") return { texto: "🔌 El LLM se desconectó mientras dibujaba." };
     if (e.message.startsWith("imagen rechazada")) return { texto: "🛡️ La imagen que llegó no pasó los controles de seguridad, así que no la publico." };
@@ -1127,7 +1128,7 @@ function registrarImagenEnviada(enviado, groupId) {
   const id = enviado?.id?.id;
   if (!id || imagenesEnviadas.has(id)) return;
   imagenesEnviadas.set(id, { mensaje: enviado, groupId, ts: Date.now() });
-  console.log(`🎨 [live] Imagen registrada para borrar: ${id} en ${groupId}.`);
+  console.log(`🎨 [live] Imagen registrada para borrar: ${id} en ${ocultarId(groupId)}.`);
 }
 
 // Plan B (por ejemplo, después de un reinicio del bot): la busca en WhatsApp

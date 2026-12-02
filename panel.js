@@ -217,7 +217,7 @@ async function comandoBorrar(message, arg, confirmacion) {
   }
 
   db.deleteGroupCompleto(grupo.group_id);
-  console.warn(`🗑️ Grupo borrado desde el panel: ${grupo.group_name} (${grupo.group_id})`);
+  console.warn(`🗑️ Chat borrado desde el panel: ${require("./log-privado").chatParaLog(grupo.group_id, grupo.group_name)}`);
 
   return message.reply(
     `🗑️ Borré *${grupo.group_name}* y todos sus datos.\n\n_Ojo: los números de \`/admin groups\` se corrieron._`
