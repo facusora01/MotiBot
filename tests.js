@@ -1092,6 +1092,13 @@ async function testsSticker() {
     const inyectado = require("whatsapp-web.js/src/util/Injected/Utils.js").LoadUtils.toString();
     chequear(inyectado.includes("delete message.__x_id") || inyectado.includes("// Bot's won't reply if canonicalUrl is set (linking)"),
       "el parche de envío de media de whatsapp-web.js sigue entrando");
+    // La cola: de a uno, en orden, y al que espera se le dice su posición.
+    const orden = [], avisos = [];
+    const tarea = (n) => () => new Promise((r) => setTimeout(() => { orden.push(n); r({ n }); }, 30));
+    const hechos = await Promise.all([1, 2, 3].map((n) => sticker.ponerEnCola(tarea(n), (pos, ms) => avisos.push([n, pos, ms > 0]))));
+    chequear(orden.join() === "1,2,3" && hechos.map((h) => h.n).join() === "1,2,3" &&
+      JSON.stringify(avisos) === JSON.stringify([[2, 1, true], [3, 2, true]]),
+      "cola de stickers: de a uno, en orden, y avisa la posición al que espera");
     let rechazado = false;
     try { await sticker.armarSticker({ mimetype: "application/x-mpegurl", data: png }); } catch { rechazado = true; }
     chequear(rechazado, "formato fuera de la lista no llega a ffmpeg");

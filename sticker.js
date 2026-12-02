@@ -142,11 +142,44 @@ function esPedidoDeSticker(message) {
 // Buffer que tiene node). Si el server anda justo, se avisa en vez de
 // empujarlo a swap o a que el OOM killer mate algo.
 const MIN_LIBRE = 300 * 1024 * 1024;
-let enCurso = 0;
-const MAX_EN_CURSO = 1;
 
-// Devuelve { texto } o { webp, audio? }. Lo manda index.js.
-async function comandoSticker(message) {
+// Los pedidos que llegan mientras se arma otro esperan su turno en una cola,
+// y al que pide se le dice su posición y cuánto falta más o menos. En la cola
+// solo está el mensaje: el archivo se baja recién cuando le toca.
+const MAX_COLA = 10;
+const cola = []; // { tarea, resolve }
+let ocupado = false;
+let inicioActual = 0;
+let promedio = 20 * 1000; // ms que tarda un sticker; se ajusta con cada uno
+
+function siguiente() {
+  if (ocupado || !cola.length) return;
+  ocupado = true;
+  inicioActual = Date.now();
+  const { tarea, resolve } = cola.shift();
+  tarea().then(resolve, (e) => resolve({ error: e })).finally(() => { ocupado = false; siguiente(); });
+}
+
+// Corre tarea() cuando le toca. Si tiene que esperar, avisar(posición, ms
+// estimados hasta tener el sticker) antes de quedarse esperando.
+function ponerEnCola(tarea, avisar) {
+  if (ocupado || cola.length) {
+    if (cola.length >= MAX_COLA) return Promise.resolve({ lleno: true });
+    const resta = Math.max(promedio - (Date.now() - inicioActual), 3000);
+    avisar?.(cola.length + 1, resta + (cola.length + 1) * promedio);
+  }
+  return new Promise((resolve) => { cola.push({ tarea, resolve }); siguiente(); });
+}
+
+function anotarDuracion(ms) {
+  promedio = Math.round(promedio * 0.7 + ms * 0.3);
+}
+
+const enPalabras = (ms) => ms < 60000 ? `${Math.max(5, Math.round(ms / 5000) * 5)} segundos` : `${Math.round(ms / 60000)} min`;
+
+// Devuelve { texto } o { webp, audio? }. Lo manda index.js. avisar(texto)
+// contesta enseguida, para decirle al que pide que está en la cola.
+async function comandoSticker(message, { avisar } = {}) {
   if (String(message.body || "").trim().split(/\s+/).length > 2) return { texto: USO };
 
   let fuente = message.hasMedia ? message : null;
@@ -159,28 +192,34 @@ async function comandoSticker(message) {
   if (!fuente) return { texto: USO };
 
   const d = fuente._data || {};
+  if (d.size > MAX_ENTRADA) return { texto: "❌ Ese archivo es muy pesado. Probá con uno de menos de 16 MB." };
 
-  if (enCurso >= MAX_EN_CURSO || os.freemem() < MIN_LIBRE) return { texto: "⏳ Estoy armando otros stickers, probá en un ratito." };
-  enCurso++;
-  try {
-    if (d.size > MAX_ENTRADA) return { texto: "❌ Ese archivo es muy pesado. Probá con uno de menos de 16 MB." };
-    // La bajada de archivos.js: la de la librería falla con algunos videos.
-    const media = await require("./archivos").bajar(fuente);
-    if (!media) return { texto: "❌ No pude bajar ese archivo. Probá mandarlo de nuevo." };
-    // Un sticker se rehace tal cual (animación y sonido incluidos): solo
-    // cambia el nombre a Motibot. ffmpeg no lee WebP animado, y así el audio
-    // es el mismo que subió el que lo creó.
-    if (fuente.type === "sticker" && tipoBase(media.mimetype) === "image/webp") {
-      return { webp: media.data, animado: Boolean(d.isAnimated), stickerAudio: d.stickerAudio || null };
-    }
-    if (!DEMUXER[tipoBase(media.mimetype)]) return { texto: "❌ Solo puedo hacer stickers de fotos, videos y GIFs." };
-    return await armarSticker(media, { sonido: true });
-  } catch (e) {
-    console.error("❌ Error armando sticker:", e.message);
+  const r = await ponerEnCola(() => armarDesde(fuente, d), (pos, ms) =>
+    avisar?.(`⏳ Estoy armando otro sticker. Te anoté en la cola: estás *${pos}°*. Te lo mando en unos ${enPalabras(ms)}.`));
+  if (r.lleno) return { texto: "⏳ Hay muchos stickers en la cola. Probá en un ratito." };
+  if (r.error) {
+    console.error("❌ Error armando sticker:", r.error.message);
     return { texto: "❌ No pude armar ese sticker. Probá con otro archivo." };
-  } finally {
-    enCurso--;
   }
+  return r;
 }
 
-module.exports = { armarSticker, comandoSticker, esPedidoDeSticker, NOMBRE, USO };
+async function armarDesde(fuente, d) {
+  if (os.freemem() < MIN_LIBRE) return { texto: "⏳ El server anda justo de memoria, probá en un ratito." };
+  const inicio = Date.now();
+  // La bajada de archivos.js: la de la librería falla con algunos videos.
+  const media = await require("./archivos").bajar(fuente);
+  if (!media) return { texto: "❌ No pude bajar ese archivo. Probá mandarlo de nuevo." };
+  // Un sticker se rehace tal cual (animación y sonido incluidos): solo
+  // cambia el nombre a Motibot. ffmpeg no lee WebP animado, y así el audio
+  // es el mismo que subió el que lo creó.
+  if (fuente.type === "sticker" && tipoBase(media.mimetype) === "image/webp") {
+    return { webp: media.data, animado: Boolean(d.isAnimated), stickerAudio: d.stickerAudio || null };
+  }
+  if (!DEMUXER[tipoBase(media.mimetype)]) return { texto: "❌ Solo puedo hacer stickers de fotos, videos y GIFs." };
+  const r = await armarSticker(media, { sonido: true });
+  anotarDuracion(Date.now() - inicio); // solo los que pasan por ffmpeg: rehacer uno es instantáneo
+  return r;
+}
+
+module.exports = { armarSticker, comandoSticker, ponerEnCola, esPedidoDeSticker, NOMBRE, USO };
