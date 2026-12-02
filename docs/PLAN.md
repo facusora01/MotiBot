@@ -13,6 +13,7 @@
 - Stickers (`/mbot sticker`, 2026-12-02): estático, animado y animado con
   sonido (campo `stickerAudio`), sin el recuadro de WhatsApp y con nombre
   Motibot. Responder a un sticker lo rehace con su animación y sonido.
+  Cuadrados 1:1, recortados al centro.
   Animación y audio de hasta 10 s (antes se cortaban en 4,8 s). Cola de
   pedidos: el que espera recibe su posición y el tiempo estimado.
 

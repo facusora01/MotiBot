@@ -49,9 +49,10 @@ const DEMUXER = {
   "video/3gpp": "mov",
 };
 
+// Recorte 1:1 al centro: la imagen llena todo el sticker. Con relleno
+// transparente, una foto vertical u horizontal quedaba chica.
 const AJUSTE =
-  "scale=512:512:force_original_aspect_ratio=decrease,format=rgba," +
-  "pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000";
+  "scale=512:512:force_original_aspect_ratio=increase,crop=512:512,format=rgba";
 
 function ffmpeg(args) {
   return new Promise((resolve, reject) => {
