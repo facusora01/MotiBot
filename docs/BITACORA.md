@@ -1,5 +1,36 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Permisos de las tools del LLM
+
+**Qué se hizo.** En el privado del super admin, el modelo tenía a la vez la
+búsqueda web y `admin_decir`. Una página o un PDF con instrucciones podía
+hacer que el bot publicara en cualquier grupo. Ahora:
+
+- **Turno contaminado** (`tools.paraMensaje`): si el turno trae archivos,
+  `admin_decir` no se ofrece. Apenas el modelo usa `web_search`, `llm-api.js`
+  le pide a `tools.trasWeb` la lista para el resto del turno, sin
+  `admin_decir`, y `ejecutar` lo rechaza. Si ya se había usado antes en el
+  turno, queda en la lista (la API pide que exista una tool que aparece en el
+  historial), pero igual no se ejecuta más.
+- `admin_decir` rechaza textos con links.
+- En grupos, el archivo de un mensaje citado entra solo si es de quien
+  pregunta (`tools.aceptaArchivoCitado`, por teléfono o lid). Por privado,
+  como antes.
+- Al prender el live, el grupo también ve a dónde van sus mensajes
+  (Anthropic con la key de X, o la PC de X).
+- `web` (solo por privado) lo decide `tools.js`; `live.js` ya no.
+
+**Decisiones de Facu.** Contaminación por turno, sin perder la búsqueda web en
+su privado. Sin links en `admin_decir` (un link se manda a mano con
+`/admin say`). Solo archivos propios en grupos. El aviso al grupo.
+
+**Qué se probó.** `npm test` con 7 casos nuevos, entre ellos el loop de
+`llm-api` con un cliente falso: después de `web_search`, `admin_decir` sale de
+la lista y no manda nada.
+
+**Qué no se probó.** Con la API real: una búsqueda web seguida de un pedido
+de `admin_decir` en el mismo turno.
+
 ## 2026-12-02 — ffmpeg encerrado en bwrap
 
 **Qué se hizo.** ffmpeg abre archivos de cualquier miembro con decodificadores

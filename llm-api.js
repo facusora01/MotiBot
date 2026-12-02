@@ -198,7 +198,7 @@ async function preguntar({ provider, model, key, esfuerzo = null }, mensajes, he
   const timeout = Math.max(TIMEOUT, tope * 15);
 
   // La búsqueda web la corre Anthropic (nuestro server no hace ningún pedido
-  // afuera) y se cobra a la key del dueño: live.js la prende solo por privado.
+  // afuera) y se cobra a la key del dueño: tools.js la prende solo por privado.
   let lista = [...(herramientas?.definiciones || []), ...(herramientas?.web ? [BUSQUEDA_WEB] : [])];
 
   for (let vuelta = 1; ; vuelta++) {
@@ -225,6 +225,13 @@ async function preguntar({ provider, model, key, esfuerzo = null }, mensajes, he
       throw new Error(c === "no encontrado" ? "error" : c);
     }
     if (resp.stop_reason === "refusal") throw new Error("rechazo");
+
+    // Desde que el modelo buscó en la web, tools.js decide qué herramientas
+    // quedan para el resto del turno (y deja de ejecutar las que sacó). Antes
+    // de correr los pedidos de esta misma respuesta.
+    if (herramientas?.trasWeb && resp.content.some((b) => b.type === "server_tool_use" && b.name === "web_search")) {
+      lista = herramientas.trasWeb(lista);
+    }
 
     // La búsqueda web hizo una pausa larga: se reenvía tal cual y sigue sola.
     if (resp.stop_reason === "pause_turn" && vuelta < MAX_VUELTAS) {

@@ -33,6 +33,11 @@
 - ffmpeg en sandbox (2026-12-02): en el server corre adentro de `bwrap`, sin
   red ni entorno, viendo solo su binario y la carpeta temporal del sticker. En
   producción, sin `bwrap` funcionando, no se arman stickers.
+- Permisos de las tools del LLM en `tools.js` (2026-12-02): `admin_decir` no
+  se ofrece ni se ejecuta en un turno con archivos o después de una búsqueda
+  web, y rechaza links. En grupos, el archivo citado entra solo si es de quien
+  pregunta. El grupo se entera, al prender el live, de a dónde van sus
+  mensajes.
 
 ## En curso
 
