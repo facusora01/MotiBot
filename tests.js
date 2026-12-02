@@ -63,6 +63,7 @@ async function simulate(text, isAdminFlag = false, fromMe = false, expectedInRep
     console.error(`❌ ERROR CRÍTICO: ${e.message}`);
     hasFailed = true;
   }
+  return capturedReply;
 }
 
 // ─── LÓGICA DE INTERVALOS (Para el bug de freq) ───────────────────────────────
@@ -326,6 +327,21 @@ async function testsLlm() {
     ["/admin say 2 phrases\nhola", "/admin say 2 phrases\nhola"], ["/mbot frases", "/mbot frases"],
     // Los comandos de granos se fueron a motibot-granos: ya no se traducen.
     ["/mbot market", "/mbot market"],
+    // Cada comando anda en español y en inglés.
+    ["/mbot ayuda", "/mbot help"], ["/mbot Estado", "/mbot status"], ["/mbot hora", "/mbot time"],
+    ["/mbot frase", "/mbot phrase"], ["/mbot frase apagar", "/mbot phrase off"], ["/mbot phrase prender", "/mbot phrase on"],
+    ["/mbot phrase desactivar", "/mbot phrase off"], ["/mbot phrases activar", "/mbot frases on"], ["/mbot frases apagar", "/mbot frases off"],
+    ["/mbot agregar", "/mbot add"], ["/mbot quitar", "/mbot remove"], ["/mbot lista", "/mbot list"],
+    ["/mbot idioma en", "/mbot lang en"], ["/mbot usar personalizada", "/mbot use custom"], ["/mbot usar clásica", "/mbot use default"],
+    ["/mbot use classic", "/mbot use default"], ["/mbot reloj 15", "/mbot clock 15"], ["/mbot frecuencia 3", "/mbot freq 3"],
+    ["/mbot key new", "/mbot llave nueva"], ["/mbot delete my data", "/mbot borrar mis datos"],
+    ["/mbot delete my data confirm", "/mbot borrar mis datos confirmar"],
+    ["/mbot imagen apagar", "/mbot image off"], ["/mbot imagen apagar la luz", "/mbot image apagar la luz"],
+    ["/mbot live apagar", "/mbot live off"], ["/mbot llm agregar", "/mbot llm add"], ["/mbot llm quitar", "/mbot llm remove"],
+    ["/mbot sticker", "/mbot sticker"], ["/guardar", "/add"], ["/add", "/add"], ['/nueva "x" - y', '/new "x" - y'],
+    ["/cumple lista", "/birthday list"], ["/Cumpleaños @a 8/4/2000", "/birthday @a 8/4/2000"], ["/cumpleanos", "/birthday"],
+    ["/birthday lista", "/birthday list"], ["/ideas lista", "/ideas list"], ["/idea lista de cosas", "/idea lista de cosas"],
+    ["/admin phrase apagar 2", "/admin phrase off 2"], ["/admin frases prender 2", "/admin frases on 2"],
   ];
   const fallan = traducciones.filter(([e, s]) => traducirComando(e) !== s);
   chequear(!fallan.length, `traduce ${traducciones.length} comandos en inglés${fallan.length ? ` (fallan: ${fallan.map((f) => f[0]).join(", ")})` : ""}`);
@@ -340,6 +356,59 @@ async function testsLlm() {
   }
   // Un comando de granos ahora es desconocido, no un pedido al LLM.
   await simulate(traducirComando("/mbot market"), true, false, "no lo tengo en mi memoria");
+
+  // Ningún alias puede pisar el nombre de otro comando: ni como clave ni
+  // apuntando a algo que no existe.
+  const { MBOT, RAIZ, ADMIN, ARGS } =require("./comandos-en");
+  const internos = {
+    mbot: ["help", "status", "add", "remove", "list", "stop", "time", "lang", "use", "llave", "clock", "freq", "phrase",
+      "frases", "modelos", "llm", "live", "borrar", "image", "sticker", "sync"],
+    raiz: ["new", "add", "birthday", "idea", "ideas", "admin", "mbot"],
+    admin: ["groups", "grupos", "info", "rename", "nombre", "alta", "baja", "on", "off", "leave", "salir", "delete", "borrar",
+      "say", "decir", "phrase", "frases", "frase", "help", "ayuda"],
+    arg: ["on", "off", "custom", "default", "add", "remove", "nueva", "reset", "api", "share", "delete", "borrar", "list", "es", "en"],
+  };
+  const choques = [];
+  const revisar = (nombre, tabla, propios) => {
+    for (const [alias, interno] of Object.entries(tabla)) {
+      if (propios.includes(alias)) choques.push(`${nombre}: "${alias}" ya es un comando`);
+      if (!propios.includes(interno)) choques.push(`${nombre}: "${alias}" apunta a "${interno}", que no existe`);
+    }
+  };
+  revisar("mbot", MBOT, internos.mbot);
+  revisar("raiz", RAIZ, internos.raiz);
+  revisar("admin", ADMIN, internos.admin);
+  for (const [sub, tabla] of Object.entries(ARGS)) revisar(`arg ${sub}`, tabla, internos.arg);
+  chequear(!choques.length, `ningún alias pisa a otro comando${choques.length ? ` (${choques.join("; ")})` : ""}`);
+  // Con el live prendido, "@MotiBot hora de irnos?" es una pregunta; "@MotiBot hora", un comando.
+  const { pareceCharla } = require("./comandos-en");
+  chequear(pareceCharla("hora de irnos?") && pareceCharla("lista de compras") && pareceCharla("frase motivadora para hoy") &&
+    !pareceCharla("hora") && !pareceCharla("frase on") && !pareceCharla("cumple lista") && !pareceCharla("idioma en") &&
+    !pareceCharla("frecuencia 3") && !pareceCharla("help me with this"),
+    "una palabra en español de todos los días es comando solo sola o con un argumento de comando");
+  chequear(require("./comandos-en").traducirComando("/mbot borrar mis datos confirm") === "/mbot borrar mis datos confirmar",
+    "\"confirm\" también vale con el comando en español");
+
+  // El modo live no manda los alias a la IA: son comandos.
+  db.setGroupLive(grupo, 999, "test");
+  const sinIA = ["@MotiBot ayuda", "/mbot estado", "@MotiBot frase", "/mbot lista", "@MotiBot cumpleaños lista", "/mbot key new", "/mbot delete my data"]
+    .filter((t) => live.preguntaDelMensaje({ fromMe: false, from: grupo, body: t }, esBot) !== null);
+  chequear(!sinIA.length, `los alias no van al LLM con live prendido${sinIA.length ? ` (van: ${sinIA.join(", ")})` : ""}`);
+  db.borrarGroupLive(grupo);
+
+  // Con las frases apagadas en un grupo, MotiBot solo deja de hablar solo: lo
+  // que se le pide responde igual y el menú es el de siempre.
+  const apagar = await simulate("/mbot phrase off", true, false, "Si me piden una frase, un sticker");
+  chequear(apagar.includes("Frases automáticas apagadas") && apagar.includes("`/mbot phrase on`"), "apagar en un grupo avisa qué se apaga y que lo pedido sigue andando");
+  chequear(!db.isPhrasesEnabled(grupo), "las frases del grupo quedaron apagadas");
+  await simulate("/mbot phrase", true, false, '_"');
+  const ayuda = await simulate("/mbot help", false, false, "Gestión de Frases");
+  chequear(ayuda.includes("andan en español o en inglés") && !ayuda.includes("están apagadas"), "el menú es el normal, con la línea de los dos idiomas");
+  await simulate("/mbot status", true, false, "Frases automáticas: apagadas");
+  await simulate("/birthday list", true, false, "cumpleaños");
+  await simulate("/idea", true, false, "Qué mejorarías");
+  const prender = await simulate("/mbot phrase on", true, false, "saludar los cumpleaños");
+  chequear(prender.includes("Frases automáticas prendidas") && db.isPhrasesEnabled(grupo), "prender en un grupo avisa que vuelven la frase diaria y los cumpleaños");
 
   console.log("\n--- Test 14: Comandos /mbot live y /mbot llm ---");
   await simulate("/mbot live", false, false, "Solo los admins");

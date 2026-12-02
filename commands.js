@@ -79,7 +79,7 @@ Acá tenés todo lo que puedo hacer por vos y tu equipo:
 ▸ \`/mbot freq <1-6>\` — Ajustar cuántas veces paso por día
 ▸ \`/mbot use custom\` — Iniciar transición a frases del equipo
 ▸ \`/mbot use default\` — Volver a las frases clásicas
-▸ \`/mbot phrase on|off\` — Prender o apagar las frases, cumples e ideas
+▸ \`/mbot phrase on|off\` — Prender o apagar lo automático (frase diaria y saludos de cumple)
 
 *📚 Gestión de Frases:*
 ▸ \`/new "Frase" - Autor\` — Sumar a la colección
@@ -119,6 +119,7 @@ Acá tenés todo lo que puedo hacer por vos y tu equipo:
 ▸ \`/mbot borrar mis datos\` — Borrar todo lo tuyo que guardé (por privado)
 
 _💡 Tip: en vez de \`/mbot\` también podés arrobarme: \`@MotiBot phrase\`, \`@MotiBot help\`, etc._
+_Los comandos andan en español o en inglés._
 `.trim();
 
 // Comandos reservados: NO salen en el `/mbot help` de nadie. El único lugar
@@ -131,16 +132,6 @@ const HELP_SECRETO = `
 ▸ \`/mbot sync\` — Sincronización global de grupos`;
 
 const SEPARADOR = "━━━━━━━━━━━━━━━━━━━━";
-
-// Menú de un grupo con las frases apagadas: mostrarle el HELP_TEXT completo
-// sería ofrecerle comandos que ahí no responden.
-const HELP_FRASES_OFF = `
-🤖 *MotiBot* — en este equipo las frases están apagadas
-
-▸ \`/mbot phrase on\` — Volver a prender las frases, cumples e ideas (admins)
-▸ \`/mbot live\` — Charlar con el LLM de alguien del grupo
-▸ \`/mbot llm\` — Sumar o ver tu LLM
-`.trim();
 
 // Antes estos comandos cortaban en silencio si el chat no estaba registrado, y
 // el bot parecía colgado: leía el comando y no contestaba nada. Ahora avisan.
@@ -752,25 +743,9 @@ async function handleCommand(message, client) {
       return handleAdminPanel(message, client);
     }
 
-    // Grupos con las frases apagadas: MotiBot deja de atender toda la parte
-    // motivacional (frases, cumples, ideas). No contesta que está apagado ni
-    // nada: directamente no escucha, así el bot no aparece nunca sin que lo
-    // llamen. Quedan afuera del silencio los comandos que tienen que funcionar
-    // igual: el menú, el alta/baja, el LLM y el botón de pánico.
-    const FRASES_OFF_OK = [
-      // Solo el interruptor, no el dispensador: en un grupo sin frases,
-      // "/mbot phrase" a secas tiene que seguir sin contestar.
-      "/mbot phrase on", "/mbot phrase off", "/mbot frases", "/mbot frases on", "/mbot frases off",
-      "/mbot help", "/mbot add", "/mbot remove", "/mbot stop", "/mbot sync",
-      // El LLM en vivo no es parte de lo motivacional: se prende aparte.
-      "/mbot live", "/mbot llm",
-      // Pedir el borrado de los datos propios no puede depender de las frases.
-      "/mbot borrar",
-    ];
-    if (!esChatPrivado(message) && !db.isPhrasesEnabled(groupId) &&
-        !empiezaConAlguno(lowerBody, FRASES_OFF_OK)) {
-      return;
-    }
+    // Con las frases apagadas en un grupo, MotiBot solo deja de hablar por su
+    // cuenta (frase diaria y saludos de cumple: lo corta el scheduler). Todo lo
+    // que se le pide sigue andando igual.
 
     let group = db.getGroup(groupId);
 
@@ -1151,12 +1126,6 @@ async function handleCommand(message, client) {
       // los admins y los paneles del grupo, que ahí no aplican.
       if (esChatPrivado(message)) return message.reply(HELP_PRIVADO);
 
-      // En un grupo con las frases apagadas, el menú corto: el resto de los
-      // comandos ahí no responden, ofrecerlos sería mentir.
-      if (!esChatPrivado(message) && !db.isPhrasesEnabled(groupId)) {
-        return message.reply(HELP_FRASES_OFF);
-      }
-
       return message.reply(HELP_TEXT);
     }
 
@@ -1180,7 +1149,7 @@ async function handleCommand(message, client) {
       return message.reply(
         `📊 *¡Acá tenés el reporte de MotiBot!* 🚀\n\n` +
         `📍 Equipo: ${group.group_name}\n` +
-        `✨ Frases: ${db.isPhrasesEnabled(groupId) ? "prendidas" : "apagadas"}\n` +
+        `✨ Frases automáticas: ${db.isPhrasesEnabled(groupId) ? "prendidas" : "apagadas"}\n` +
         `🌍 Idioma: ${settings?.language === "en" ? "Inglés 🇬🇧" : "Español 🇦🇷"}\n` +
         `📚 Librería Custom: ${customStatus}\n` +
         `🕗 Reloj: Funcionando perfecto`
@@ -1242,8 +1211,8 @@ async function handleCommand(message, client) {
       if (!arg) {
         return message.reply(
           prendidas
-            ? "✨ Las frases están *prendidas*.\n\n_Para apagarlas:_ `/mbot phrase off`"
-            : "🔕 Las frases están *apagadas*.\n\n_Para prenderlas:_ `/mbot phrase on`"
+            ? "✨ Las frases automáticas están *prendidas*.\n\n_Para apagarlas:_ `/mbot phrase off`"
+            : "🔕 Las frases automáticas están *apagadas*.\n\n_Para prenderlas:_ `/mbot phrase on`"
         );
       }
 
@@ -1257,7 +1226,7 @@ async function handleCommand(message, client) {
 
       const encender = arg === "on";
       if (encender === prendidas) {
-        return message.reply(encender ? "ℹ️ Las frases ya estaban prendidas." : "ℹ️ Las frases ya estaban apagadas.");
+        return message.reply(encender ? "ℹ️ Las frases automáticas ya estaban prendidas." : "ℹ️ Las frases automáticas ya estaban apagadas.");
       }
 
       db.setPhrasesEnabled(groupId, encender);
@@ -1272,7 +1241,7 @@ async function handleCommand(message, client) {
         return message.reply(
           enPrivado
             ? `✨ Listo, te mando la frase del día todos los días a las ${settings?.send_time || "08:00"} hs.\n\n_Para dejar de recibirla:_ \`/mbot phrase off\``
-            : `✨ *¡Volví completo!*\n\nPaso todos los días a las ${settings?.send_time || "08:00"} hs con una frase, saludo los cumpleaños y escucho sus ideas.\n\nMenú: \`/mbot help\``
+            : `✨ *¡Frases automáticas prendidas!*\n\nVuelvo a pasar todos los días a las ${settings?.send_time || "08:00"} hs con una frase y a saludar los cumpleaños.\n\nMenú: \`/mbot help\``
         );
       }
 
@@ -1285,8 +1254,8 @@ async function handleCommand(message, client) {
       }
 
       return message.reply(
-        `🔕 *Frases apagadas.*\n\n` +
-        `Dejo de mandar la frase diaria, los cumpleaños y las ideas, y no respondo esos comandos.` +
+        `🔕 *Frases automáticas apagadas.*\n\n` +
+        `Dejo de mandar la frase diaria y los saludos de cumpleaños. Si me piden una frase, un sticker o lo que sea, respondo igual.` +
         `\n\n_Para volver atrás:_ \`/mbot phrase on\``
       );
     }

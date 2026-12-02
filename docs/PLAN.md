@@ -50,6 +50,9 @@
   (cron de las 04:00). `/mbot borrar mis datos`, por privado y con
   confirmación, borra lo de una persona en todos los chats y anonimiza sus
   ideas.
+- `/mbot phrase off` apaga solo lo automático (2026-12-02): la frase diaria y
+  los saludos de cumple. Lo pedido responde igual. Todos los comandos andan en
+  español y en inglés.
 
 ## En curso
 
@@ -67,8 +70,6 @@
 - **Baja — `/mbot sync` es código muerto.** No está en `allKnown`, así que
   siempre contesta "comando desconocido". Decidir si se borra o se habilita
   (solo super admin).
-- **Baja — alias en inglés de `/mbot llave nueva`** (`/mbot key new`) en
-  `comandos-en.js`.
 - **Baja — CSP estricta en los paneles.** Hoy la CSP es solo
   `frame-ancestors 'none'`; los paneles usan scripts y handlers inline.
 - **Baja — vulnerabilidades que quedan en `npm audit`.** zod (por el SDK de

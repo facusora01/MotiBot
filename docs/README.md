@@ -38,8 +38,14 @@ que importan para retomarlo.
   backup de SQLite a `~/backups/motibot/` (quedan las 10 últimas) antes del
   `git reset`. Si falla, el deploy se corta.
 - **"Frases apagadas" (`phrases_enabled = 0`).** Antes se llamaba "modo solo
-  mercado". Hoy un grupo con las frases apagadas no recibe frase, cumples ni
-  ideas, y el bot ignora esos comandos ahí; siguen andando el menú, el alta y
-  la baja, el LLM y el botón de pánico.
+  mercado". Desde 2026-12-02 apaga solo lo que el bot manda por su cuenta: la
+  frase diaria y los saludos de cumpleaños. Todo lo que se le pide (una frase,
+  un sticker, ideas, cumples, el LLM) sigue andando. Antes, además, el bot
+  ignoraba esos comandos; Facu decidió que con no hablar solo alcanza.
+- **Comandos en dos idiomas.** `comandos-en.js` traduce los alias de los dos
+  idiomas al nombre interno de cada comando apenas llega el mensaje. El menú
+  muestra un solo nombre por comando. Con el live prendido, una palabra en
+  español que también es habla común ("hora", "lista", "frase") cuenta como
+  comando solo sola o con un argumento de comando (`pareceCharla`).
 - **Repo público.** Secretos y teléfonos solo en `.env`. Los logs de Actions
   son públicos: no se imprime la URL del túnel ni nada sensible.

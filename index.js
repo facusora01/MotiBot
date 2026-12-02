@@ -46,7 +46,7 @@ const { respaldarSesion, restaurarSesionSiHaceFalta, borrarSesionYBackup } = req
 const { getTunnelUrl } = require("./tunnel-url");
 const live = require("./live");
 const llm = require("./llm");
-const { traducirComando } = require("./comandos-en");
+const { traducirComando, PALABRAS_RAIZ } = require("./comandos-en");
 const { taparKeys } = require("./llm-api");
 const archivos = require("./archivos");
 const sticker = require("./sticker");
@@ -607,7 +607,7 @@ async function registrarIdsDelBot() {
 
 // Comandos que viven en la raíz (no cuelgan de /mbot): "@MotiBot idea X" tiene
 // que volverse "/idea X" y no "/mbot idea X".
-const COMANDOS_RAIZ = ["new", "add", "birthday", "idea", "ideas", "admin"];
+const COMANDOS_RAIZ = ["new", "add", "birthday", "idea", "ideas", "admin", ...PALABRAS_RAIZ];
 
 // ¿Ese "@<token>" nos nombra a nosotros?
 function esIdDelBot(token) {

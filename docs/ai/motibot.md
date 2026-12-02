@@ -8,7 +8,8 @@ Bot de WhatsApp para grupos. Todo comando se puede escribir con `/mbot ...` o ar
 - `/mbot clock HH:MM`: hora de la visita diaria.
 - `/mbot freq <1-6>`: cuántas veces por día pasa.
 - `/mbot use custom|default`: frases del equipo o las clásicas.
-- `/mbot phrase on|off`: prende o apaga frases, cumples e ideas.
+- `/mbot phrase on|off`: prende o apaga lo que el bot manda solo (frase diaria y saludos de cumple). Lo que se le pide sigue andando.
+- Los comandos andan en español o en inglés (`/mbot frase`, `/mbot ayuda`, `/cumple`, `/mbot delete my data`...).
 
 ## Frases (cualquiera)
 - `/new "Frase" - Autor`: suma una frase a la colección del grupo.

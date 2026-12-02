@@ -47,11 +47,12 @@ setInterval(() => {
 
 // Después de "@MotiBot", estas palabras siguen siendo comandos aunque el modo
 // live esté prendido: "@MotiBot phrase" pide una frase, no le pregunta al LLM.
+const { pareceCharla } = require("./comandos-en");
 const PALABRAS_COMANDO = new Set([
   "help", "status", "time", "add", "remove", "lang", "use", "clock", "freq",
   "list", "sync", "stop", "phrase", "frases", "live", "llm", "modelos", "borrar",
   "new", "birthday", "idea", "ideas", "admin", "image", "imagen", "sticker",
-  // Los mismos en inglés (ver comandos-en.js).
+  // Los alias del otro idioma (ver comandos-en.js).
   ...require("./comandos-en").PALABRAS_EN,
 ]);
 
@@ -179,7 +180,7 @@ function preguntaDelMensaje(message, esIdDelBot) {
     const resto = (arroba && esIdDelBot(arroba[1]) ? arroba[2] : body).trim();
     // "@MotiBot help" o "@MotiBot /algo" por privado siguen siendo comandos.
     if (!resto || resto.startsWith("/")) return null;
-    if (arroba && PALABRAS_COMANDO.has(resto.split(/\s+/)[0].toLowerCase())) return null;
+    if (arroba && PALABRAS_COMANDO.has(resto.split(/\s+/)[0].toLowerCase()) && !pareceCharla(resto)) return null;
     const q = message.hasQuotedMsg ? message._data?.quotedMsg : null;
     const citado = q && (!q.type || q.type === "chat") && esRespuestaLLM(q.body) ? textoDeRespuesta(q.body) : null;
     return { pregunta: resto, citado, archivo };
@@ -192,7 +193,7 @@ function preguntaDelMensaje(message, esIdDelBot) {
     // "@MotiBot" solo, con un archivo, es "mirá esto".
     if (!resto && archivo) resto = "(Mirá este archivo.)";
     if (!resto || resto.startsWith("/")) return null;
-    if (PALABRAS_COMANDO.has(resto.split(/\s+/)[0].toLowerCase())) return null;
+    if (PALABRAS_COMANDO.has(resto.split(/\s+/)[0].toLowerCase()) && !pareceCharla(resto)) return null;
     return estaActivo(groupId) ? { pregunta: resto, citado: null, archivo } : null;
   };
 

@@ -1,5 +1,36 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Frases automáticas off y comandos en dos idiomas
+
+**Qué se hizo.**
+
+- `/mbot phrase off` en un grupo ahora corta solo lo que el bot manda por su
+  cuenta: la frase diaria y los saludos de cumpleaños (el scheduler ya los
+  salteaba). Se borró el "silencio" (`FRASES_OFF_OK`) y el menú corto
+  (`HELP_FRASES_OFF`): con las frases apagadas, `/mbot phrase`, los stickers,
+  las ideas, los cumples y el live responden igual. Textos de on/off/estado
+  y `/admin phrase` hablan de "frases automáticas".
+- `comandos-en.js` traduce en los dos sentidos, sin mayúsculas ni tildes:
+  `/mbot frase|ayuda|estado|hora|agregar|quitar|lista|idioma|usar|reloj|
+  frecuencia|key new`, `/mbot delete my data [confirm]`, `/nueva`, `/guardar`
+  (de `/add`; no `/agregar`, que se confundiría con `/mbot add`), `/cumple`,
+  `/cumpleaños`, y `prender|activar|apagar|desactivar` como argumento de
+  on/off. El menú muestra un nombre por comando y una línea: "Los comandos
+  andan en español o en inglés".
+- Con el live prendido, una palabra en español que también es habla común
+  ("hora", "lista", "frase") cuenta como comando después de `@MotiBot` solo
+  si va sola o con un argumento de comando: `@MotiBot hora de irnos?` va al
+  LLM (`pareceCharla`).
+
+**Decisiones de Facu.** Apagar solo lo automático, también los cumples.
+Todos los comandos en los dos idiomas, menú sin duplicar.
+
+**Qué se probó.** `npm test`: 48 traducciones, ningún alias pisa a otro
+comando, `pareceCharla`, y un grupo con frases apagadas que responde
+`/mbot phrase`, `/birthday list` e `/idea`.
+
+**Qué no se probó.** Con WhatsApp real.
+
 ## 2026-12-02 — Retención y "borrar mis datos"
 
 **Qué se hizo.**

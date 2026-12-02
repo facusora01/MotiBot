@@ -18,7 +18,7 @@ Si la auth key de Tailscale vence (dura 90 días), el workflow falla en el paso 
 
 ## Tareas programadas (hora Argentina)
 Un cron corre cada minuto y dentro hace:
-- Frase diaria y cumpleaños de cada grupo en su horario (`/mbot clock`, `/mbot freq`); los grupos con las frases apagadas no las reciben.
+- Frase diaria y cumpleaños de cada grupo en su horario (`/mbot clock`, `/mbot freq`); los grupos con las frases automáticas apagadas no las reciben (pero responden todo lo que se les pide).
 - Recordatorios del modo live.
 - 04:00: limpia keys de IA sin uso (avisa a los 53 días, borra a los 60) y purga el historial de charlas de más de un día.
 Aparte: watchdog que reinicia si WhatsApp se cuelga y backup interno de `bot_session/` cada 6 h.
