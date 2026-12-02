@@ -803,6 +803,11 @@ async function testsLlm() {
   await tools26.paraMensaje(msgOtro26, cliente26, { ...ctxBase, privado: true, admin: true })
     .ejecutar("admin_decir", { grupo: nDecir, texto: "tampoco" });
   chequear(mandados26.length === 0, "aunque la herramienta se ejecutara, /admin say rechaza a quien no es super admin");
+  // Un /admin say que empieza con "/" volvería por message_create como comando del bot.
+  mandados26.length = 0; respuestas26.length = 0;
+  await require("./commands").handleCommand({ ...msgAdmin26, body: `/admin say ${nDecir} /mbot stop`, client: cliente26 }, cliente26);
+  chequear(mandados26.length === 0 && respuestas26.some((r) => /no puede empezar/.test(r)),
+    "/admin say no manda textos que empiezan con / (el bot los ejecutaría)");
 
   // En el loop: el modelo busca en la web y después pide admin_decir.
   const KWeb = require("@anthropic-ai/sdk").default || require("@anthropic-ai/sdk");
@@ -867,6 +872,17 @@ async function testsLlm() {
     client: { getContactLidAndPhone: async () => [{ pn: "5491100000556@c.us" }] } };
   const lidSinNada = { from: "888000111222555@lid", fromMe: false, getContact: async () => { throw new Error("x"); }, client: {} };
   chequear(await cmd26.esSuperAdmin(lidAdmin) === true, "el super admin se reconoce por su @lid aunque getContact() falle");
+  // "/mbot use custom" usaba el id crudo: desde un @lid, el super admin no
+  // tenía la activación inmediata.
+  const usarCustom = async (m) => {
+    db.addGroup(m.from, "Chat de prueba");
+    const r = [];
+    await cmd26.handleCommand({ ...m, to: "x@c.us", body: "/mbot use custom", type: "chat", id: { _serialized: `custom-${m.from}` },
+      reply: async (t) => { r.push(String(t)); } }, m.client);
+    return r.join(" | ");
+  };
+  chequear(/Activación inmediata/.test(await usarCustom(lidAdmin)) && !/Activación inmediata/.test(await usarCustom(lidOtro)),
+    "el super admin escrito desde un @lid activa la librería custom al instante; otro no");
   chequear(await cmd26.esSuperAdmin(lidOtro) === false && await cmd26.esSuperAdmin(lidSinNada) === false,
     "otro número, o un @lid que no se puede resolver, no es super admin");
   // WhatsApp nuevo: getContact().number trae los dígitos del lid, no el teléfono.

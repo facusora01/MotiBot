@@ -838,6 +838,10 @@ async function processMessage(message) {
 
 client.on("message_create", processMessage);
 
+// Admin dado de alta o de baja en un grupo: el caché de isAdmin (2 min) no
+// puede dejar actuar a quien ya no es admin.
+client.on("group_admin_changed", () => require("./commands").clearAdminCache());
+
 // Votación de ideas: solo nos interesan las reacciones sobre un listado de
 // /ideas; el resto ni toca la base (handleReaction corta si no hay poll).
 // Llega una por CADA reacción de la cuenta, en cualquier chat. handleReaction
