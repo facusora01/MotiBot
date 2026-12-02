@@ -681,7 +681,9 @@ function subirAudio(base64) {
       encFilehash: m.encFilehash,
       size: m.size,
       mimetype: m.mimetype,
-      duration: m.duration,
+      // Como número: los stickers con sonido de Android lo traen así, y la
+      // subida lo devuelve como texto.
+      duration: Math.round(Number(m.duration)) || 0,
     };
   }, base64);
 }
@@ -714,10 +716,19 @@ async function atenderSticker(message) {
           console.error("❌ No pude subir el audio del sticker:", e.message);
         }
       }
-      const media = new MessageMedia("image/webp", r.webp, "motibot.webp");
-      await conTimeout(message.reply(media, undefined, {
+      const mandar = (extra) => conTimeout(message.reply(new MessageMedia("image/webp", r.webp, "motibot.webp"), undefined, {
         sendMediaAsSticker: true, stickerName: sticker.NOMBRE, stickerAuthor: sticker.NOMBRE, extra,
       }), 60000, "sticker");
+      const enviado = await mandar(extra);
+      // Con audio, WhatsApp puede rechazar el mensaje sin tirar error. Si a
+      // los 15 s no lo confirmó el server (ack >= 1), va el sticker mudo.
+      if (extra) {
+        await new Promise((ok) => setTimeout(ok, 15000));
+        let ack = null;
+        try { ack = (await client.getMessageById(enviado?.id?._serialized))?.ack; } catch { /* no está */ }
+        console.log(`   ↳ sticker con audio: ack=${ack}`);
+        if (!(ack >= 1)) await mandar(undefined);
+      }
     }
     if (r.texto) await conTimeout(message.reply(r.texto), REPLY_TIMEOUT, "respuesta de sticker");
   } catch (error) {
