@@ -14,14 +14,11 @@
 ## En curso
 
 - **Stickers (`/mbot sticker`)**: estático, animado y animado con audio.
-  Código y test listos (`npm test` pasa). Falta desplegar y probarlo en un
-  grupo real, después de re-vincular WhatsApp.
+  Código y test listos (`npm test` pasa). Desplegado; falta probarlo en un
+  grupo real.
 
 ## Pendiente
 
-- **Urgente — re-vincular WhatsApp.** La sesión se cayó el 2026-11-25 y el bot
-  quedó esperando el QR. Re-vincular, y después desplegar la rama de la
-  separación de granos.
 - **Media — irse de los grupos borrados.** El bot sigue adentro de los grupos
   que se borraron de la base. Si alguien hace `/mbot add` ahí, se vuelve a
   registrar de cero.

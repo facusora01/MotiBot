@@ -28,8 +28,13 @@ animado con un ogg/opus, y un formato fuera de la lista no llega a ffmpeg.
 **Qué no se probó.** Nada con WhatsApp real: ni el envío, ni que el nombre
 "Motibot" aparezca en el sticker, ni que se vea sin recuadro.
 
-**Por dónde seguir.** Re-vincular, desplegar y probar los tres tipos en un
-grupo.
+**Después del deploy.** WhatsApp volvió solo, sin escanear el QR. Al
+probarlo apareció un bug: "sticker" faltaba en `PALABRAS_COMANDO` de
+`live.js`, así que en un grupo con el modo live prendido "@MotiBot sticker"
+se iba al LLM como pregunta. Se sumó, con un test, y ahora cada pedido de
+sticker deja una línea en el log.
+
+**Por dónde seguir.** Probar los tres tipos en un grupo.
 
 ## 2026-12-01 — Borrado de los chats sin frases, y bot caído
 

@@ -1069,6 +1069,9 @@ async function testsSticker() {
     chequear(esWebp(a.webp) && animada(a.webp) && !a.audio, "video mudo → animado, sin audio");
     const s = await sticker.armarSticker({ mimetype: "video/mp4", data: conAudio }, { sonido: true });
     chequear(esWebp(s.webp) && Buffer.from(s.audio || "", "base64").toString("ascii", 0, 4) === "OggS", "video con audio → animado + nota de voz");
+    const live = require("./live");
+    chequear(live.preguntaDelMensaje({ fromMe: false, from: "1@g.us", author: "2@c.us", body: "@motibot sticker", type: "video", hasMedia: true }, (t) => /motibot/i.test(t)) === null,
+      "\"@MotiBot sticker\" es comando, no pregunta para el LLM");
     let rechazado = false;
     try { await sticker.armarSticker({ mimetype: "application/x-mpegurl", data: png }); } catch { rechazado = true; }
     chequear(rechazado, "formato fuera de la lista no llega a ffmpeg");
