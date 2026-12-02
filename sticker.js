@@ -27,7 +27,9 @@ for (const f of require("fs").readdirSync(TEMP)) {
 
 const NOMBRE = "Motibot";
 const DURACION = 6; // segundos de animación
-const AUDIO_MAX = 5; // segundos de audio: el tope de WhatsApp para stickers animados
+// Segundos de audio. El tope de WhatsApp para stickers animados es 5, y el
+// relleno de opus puede pasar un poco lo que se corta: queda margen.
+const AUDIO_MAX = 4.8;
 const MAX_ENTRADA = 16 * 1024 * 1024; // bytes del archivo original
 const TIMEOUT = 30 * 1000;
 // Límites de WhatsApp: más grande que esto, el sticker no se muestra.
@@ -108,8 +110,10 @@ async function armarSticker(media, { sonido = false } = {}) {
     if (sonido && animado) {
       const ogg = path.join(dir, "out.ogg");
       try {
-        await ffmpeg([...leer, "-t", String(AUDIO_MAX), "-vn", "-ac", "1",
-          "-c:a", "libopus", "-b:a", "48k", "-f", "ogg", ogg]);
+        // Como los audios de los stickers con sonido de Android: opus mono a
+        // 48 kHz, perfil de voz, ~32 kbps, sin metadatos.
+        await ffmpeg([...leer, "-t", String(AUDIO_MAX), "-vn", "-map_metadata", "-1", "-ac", "1", "-ar", "48000",
+          "-c:a", "libopus", "-application", "voip", "-b:a", "32k", "-avoid_negative_ts", "make_zero", "-f", "ogg", ogg]);
         const a = await fs.readFile(ogg);
         if (a.length > 200) audio = a.toString("base64"); // ogg vacío = sin pista de audio
       } catch { /* el video no tiene audio */ }
@@ -231,7 +235,18 @@ function probarAudio(pupPage, sa) {
         // Páginas ogg: cantidad y granule de la última (duración real).
         let paginas = 0;
         for (let i = 0; i + 4 <= b.length; i++) if (b[i] === 79 && b[i + 1] === 103 && b[i + 2] === 103 && b[i + 3] === 83) paginas++;
-        res.push(`${type}: ok ${b.length} bytes, ${head}, vendor="${vendor}", páginas=${paginas}`);
+        // Duración real: granule de la última página menos el pre-skip. Y el
+        // TOC del primer paquete de audio (config 0-11 SILK, 12-15 híbrido,
+        // 16-31 CELT; dice modo, ancho de banda y largo de cuadro).
+        let ultima = -1, tercera = -1, n = 0;
+        for (let i = 0; i + 4 <= b.length; i++) {
+          if (b[i] === 79 && b[i + 1] === 103 && b[i + 2] === 103 && b[i + 3] === 83) { ultima = i; if (++n === 3) tercera = i; }
+        }
+        const gran = ultima >= 0 ? Number(dv.getBigUint64(ultima + 6, true)) : 0;
+        const preskip = h >= 0 ? dv.getUint16(h + 10, true) : 0;
+        let toc = "?";
+        if (tercera >= 0) { const segs = b[tercera + 26]; const t0 = b[tercera + 27 + segs]; toc = `config=${t0 >> 3} stereo=${(t0 >> 2) & 1} code=${t0 & 3}`; }
+        res.push(`${type}: ok ${b.length} bytes, ${head}, vendor="${vendor}", páginas=${paginas}, dur=${((gran - preskip) / 48000).toFixed(3)}s, ${toc}`);
       } catch (e) {
         res.push(`${type}: falló (${String(e?.message || e).slice(0, 60)})`);
       }
