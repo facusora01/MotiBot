@@ -74,13 +74,18 @@ async function armarSticker(media, { sonido = false } = {}) {
     await fs.writeFile(src, entrada);
 
     let webp;
-    // Se baja la calidad hasta que entre en el límite de WhatsApp.
-    for (const q of animado ? [70, 45, 25, 10] : [80, 60, 40, 20]) {
+    // Se baja la calidad, y en los animados también los cuadros por segundo y
+    // la duración, hasta que entre en el límite de WhatsApp. Un video con
+    // mucho detalle no entra a 15 fps ni con la calidad al mínimo.
+    const intentos = animado
+      ? [[15, 50, DURACION], [10, 30, DURACION], [10, 5, DURACION], [8, 0, 4], [6, 0, 3]]
+      : [[0, 80], [0, 60], [0, 40], [0, 20]];
+    for (const [fps, q, seg] of intentos) {
       await ffmpeg(animado
-        ? [...leer, "-t", String(DURACION), "-vf", `fps=15,${AJUSTE}`, "-an",
-           "-c:v", "libwebp", "-q:v", String(q), "-loop", "0", "-f", "webp", out]
+        ? [...leer, "-t", String(seg), "-vf", `fps=${fps},${AJUSTE}`, "-an",
+           "-c:v", "libwebp", "-q:v", String(q), "-compression_level", "4", "-loop", "0", "-f", "webp", out]
         : [...leer, "-frames:v", "1", "-vf", AJUSTE,
-           "-c:v", "libwebp", "-q:v", String(q), "-f", "webp", out]);
+           "-c:v", "libwebp", "-q:v", String(q), "-compression_level", "4", "-f", "webp", out]);
       webp = await fs.readFile(out);
       if (webp.length <= (animado ? MAX_ANIMADO : MAX_ESTATICO)) break;
       webp = null;
