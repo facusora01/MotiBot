@@ -666,6 +666,26 @@ async function atenderImagen(message) {
 
 // /mbot sticker: como /mbot image, sin el timeout de los comandos (bajar el
 // archivo y convertirlo tarda). Solo en grupos adoptados.
+// Sube un ogg/opus a los servidores de WhatsApp con el mismo camino que usa
+// whatsapp-web.js para cualquier media, y devuelve lo que va en stickerAudio.
+function subirAudio(base64) {
+  return client.pupPage.evaluate(async (data) => {
+    const m = await window.WWebJS.processMediaData(
+      { mimetype: "audio/ogg; codecs=opus", data, filename: "motibot.ogg" }, {});
+    return {
+      directPath: m.directPath,
+      deprecatedMms3Url: m.deprecatedMms3Url,
+      mediaKey: m.mediaKey,
+      mediaKeyTimestamp: m.mediaKeyTimestamp,
+      filehash: m.filehash,
+      encFilehash: m.encFilehash,
+      size: m.size,
+      mimetype: m.mimetype,
+      duration: m.duration,
+    };
+  }, base64);
+}
+
 async function atenderSticker(message) {
   const msgId = message.id?._serialized || message.id?.id;
   if (yaProcesado(msgId)) return;
@@ -681,14 +701,23 @@ async function atenderSticker(message) {
     const r = await sticker.comandoSticker(message);
     console.log(`   ↳ ${r.webp ? `sticker ${r.animado ? "animado" : "estático"}${r.audio ? " + audio" : ""}` : "sin sticker"}${r.texto ? ` / ${r.texto.split("\n")[0]}` : ""}`);
     if (r.webp) {
+      // Sticker con sonido: el audio no va adentro del WebP sino como un
+      // adjunto aparte del mismo mensaje (campo stickerAudio, igual que los
+      // que arma WhatsApp en Android). Se sube primero y se manda el sticker
+      // con ese campo. Si falla, sale el sticker mudo.
+      let extra;
+      if (r.audio) {
+        try {
+          extra = { stickerAudio: await conTimeout(subirAudio(r.audio), 60000, "subida del audio") };
+          console.log(`   ↳ audio subido: ${Object.entries(extra.stickerAudio).map(([k, v]) => `${k}:${v == null ? v : typeof v}`).join(",")}`);
+        } catch (e) {
+          console.error("❌ No pude subir el audio del sticker:", e.message);
+        }
+      }
       const media = new MessageMedia("image/webp", r.webp, "motibot.webp");
       await conTimeout(message.reply(media, undefined, {
-        sendMediaAsSticker: true, stickerName: sticker.NOMBRE, stickerAuthor: sticker.NOMBRE,
+        sendMediaAsSticker: true, stickerName: sticker.NOMBRE, stickerAuthor: sticker.NOMBRE, extra,
       }), 60000, "sticker");
-    }
-    if (r.audio) {
-      const audio = new MessageMedia("audio/ogg; codecs=opus", r.audio, "motibot.ogg");
-      await conTimeout(message.reply(audio, undefined, { sendAudioAsVoice: true }), 60000, "audio del sticker");
     }
     if (r.texto) await conTimeout(message.reply(r.texto), REPLY_TIMEOUT, "respuesta de sticker");
   } catch (error) {
