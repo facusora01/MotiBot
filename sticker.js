@@ -26,10 +26,10 @@ for (const f of require("fs").readdirSync(TEMP)) {
 }
 
 const NOMBRE = "Motibot";
-const DURACION = 6; // segundos de animación
-// Segundos de audio. El tope de WhatsApp para stickers animados es 5, y el
-// relleno de opus puede pasar un poco lo que se corta: queda margen.
-const AUDIO_MAX = 4.8;
+// Segundos de animación, y de audio: los dos duran lo mismo para no
+// desfasarse. Android no reproduce el audio de un sticker animado de 5 s o
+// más, y el relleno de opus pasa un poco lo que se corta: queda margen.
+const DURACION = 4.8;
 const MAX_ENTRADA = 16 * 1024 * 1024; // bytes del archivo original
 const TIMEOUT = 30 * 1000;
 // Límites de WhatsApp: más grande que esto, el sticker no se muestra.
@@ -87,7 +87,7 @@ async function armarSticker(media, { sonido = false } = {}) {
   try {
     await fs.writeFile(src, entrada);
 
-    let webp;
+    let webp, duracion;
     // Se baja la calidad, y en los animados también los cuadros por segundo y
     // la duración, hasta que entre en el límite de WhatsApp. Un video con
     // mucho detalle no entra a 15 fps ni con la calidad al mínimo.
@@ -101,6 +101,7 @@ async function armarSticker(media, { sonido = false } = {}) {
         : [...leer, "-frames:v", "1", "-vf", AJUSTE,
            "-c:v", "libwebp", "-q:v", String(q), "-compression_level", "4", "-f", "webp", out]);
       webp = await fs.readFile(out);
+      duracion = seg;
       if (webp.length <= (animado ? MAX_ANIMADO : MAX_ESTATICO)) break;
       webp = null;
     }
@@ -112,7 +113,8 @@ async function armarSticker(media, { sonido = false } = {}) {
       try {
         // Como los audios de los stickers con sonido de Android: opus mono a
         // 48 kHz, perfil de voz, ~32 kbps, sin metadatos.
-        await ffmpeg([...leer, "-t", String(AUDIO_MAX), "-vn", "-map_metadata", "-1", "-ac", "1", "-ar", "48000",
+        // Mismo corte que la animación que entró (puede haberse acortado).
+        await ffmpeg([...leer, "-t", String(duracion), "-vn", "-map_metadata", "-1", "-ac", "1", "-ar", "48000",
           "-c:a", "libopus", "-application", "voip", "-b:a", "32k", "-avoid_negative_ts", "make_zero", "-f", "ogg", ogg]);
         const a = await fs.readFile(ogg);
         if (a.length > 200) audio = a.toString("base64"); // ogg vacío = sin pista de audio
