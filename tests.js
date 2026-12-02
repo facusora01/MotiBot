@@ -1387,6 +1387,9 @@ function testsLogPrivado() {
     l.ocultarIds("isAdmin=false en 5491122334455-1600000000@g.us y 120363000000000001@g.us") ===
       "isAdmin=false en …4455-1600000000@g.us y 120363000000000001@g.us",
     "en un grupo viejo se tapa el teléfono del creador; los nuevos van enteros");
+  const t = new Date("2026-12-02T21:16:02Z");
+  chequear(l.horaParaLog(t) === "18:16:02" && l.horaParaLog(t, { conFecha: true }) === "2/12/2026, 18:16:02",
+    "la hora del log va en Argentina y en 24 h, aunque el server esté en UTC");
   chequear(l.comandoParaLog("/mbot new La frase de alguien") === "/mbot new …" && l.comandoParaLog("/mbot list") === "/mbot list",
     "de un comando solo se loguean las dos primeras palabras");
 }

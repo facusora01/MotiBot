@@ -34,4 +34,11 @@ function comandoParaLog(body) {
   return palabras.slice(0, 2).join(" ") + (palabras.length > 2 ? " …" : "");
 }
 
-module.exports = { ocultarId, ocultarIds, chatParaLog, comandoParaLog };
+// Hora del log en Argentina y en 24 h. El server corre en UTC, y "es-AR" sin
+// opciones da ahí 12 h sin a. m./p. m.: las 18:16 salían como "09:16".
+const HORA_AR = { timeZone: "America/Argentina/Buenos_Aires", hour12: false };
+function horaParaLog(fecha = new Date(), { conFecha = false } = {}) {
+  return conFecha ? fecha.toLocaleString("es-AR", HORA_AR) : fecha.toLocaleTimeString("es-AR", HORA_AR);
+}
+
+module.exports = { ocultarId, ocultarIds, chatParaLog, comandoParaLog, horaParaLog };

@@ -37,7 +37,7 @@ const qrcode = require("qrcode-terminal");
 const cron = require("node-cron");
 const fs = require("fs");
 const path = require("path");
-const { ocultarId, chatParaLog, comandoParaLog } = require("./log-privado");
+const { ocultarId, chatParaLog, comandoParaLog, horaParaLog } = require("./log-privado");
 const db = require("./database");
 const { getPhraseInstant, iniciarPool } = require("./phrases");
 const { handleCommand, handleReaction, esSuperAdmin } = require("./commands");
@@ -134,7 +134,7 @@ async function sendDailyPhrases(client, specificGroupId = null) {
       // timeout: un send trabado no debe frenar el resto de los grupos de este tick.
       await conTimeout(client.sendMessage(group.group_id, mensaje), REPLY_TIMEOUT, `envío a ${chatParaLog(group.group_id, group.group_name)}`);
 
-      const ahora = new Date().toLocaleString("es-AR");
+      const ahora = horaParaLog(new Date(), { conFecha: true });
       console.log(`✉️  [${ahora}] → ${chatParaLog(group.group_id, group.group_name)}`);
     } catch (error) {
       console.error(`❌ Error enviando a ${chatParaLog(group.group_id, group.group_name)}:`, error.message);
@@ -364,7 +364,7 @@ client.on("qr", (qr) => {
   necesitaAuth = true;
 
   console.log("==========================================");
-  console.log(`🕒 [${new Date().toLocaleTimeString()}] ESPERANDO VINCULACIÓN`);
+  console.log(`🕒 [${horaParaLog()}] ESPERANDO VINCULACIÓN`);
   console.log("==========================================\n");
   qrcode.generate(qr, { small: true });
 
@@ -453,6 +453,9 @@ client.on("ready", async () => {
 
   await syncGroups();
 
+  // Los grupos que quedaron con el nombre de relleno ("Equipo 0591") se
+  // intentan leer de nuevo en cada arranque, no solo al listar con /admin.
+  await require("./panel").recuperarNombres(client, db.getActiveGroups()).catch(() => 0);
   const groups = db.getActiveGroups();
   console.log(`📋 Grupos activos: ${groups.length}`);
   groups.forEach((g) => console.log(`   • ${chatParaLog(g.group_id, g.group_name)}`));
@@ -704,8 +707,8 @@ async function atenderSticker(message) {
 
   try {
     const chat = message.fromMe ? message.to : message.from;
-    console.log(`\n🖼️ [${new Date().toLocaleTimeString("es-AR")}] Sticker pedido en ${chatParaLog(chat)}`);
     const grupo = db.getGroup(chat);
+    console.log(`\n🖼️ [${horaParaLog()}] Sticker pedido en ${chatParaLog(chat, grupo?.group_name)}`);
     if (!grupo || !grupo.active) {
       console.log("   ↳ grupo no adoptado");
       return conTimeout(message.reply("❌ ¡Todavía no me adoptaron en este equipo!\nAlguien con permisos tiene que usar `/mbot add`."), REPLY_TIMEOUT, "respuesta de sticker");
@@ -828,7 +831,7 @@ async function processMessage(message) {
     const sinKeys = taparKeys(body);
     const logBody = sinKeys.length > 100 ? sinKeys.slice(0, 100) + "... (recortado)" : sinKeys;
 
-    console.log(`\n🚀 [${new Date().toLocaleTimeString("es-AR")}] Comando detectado de ${ocultarId(from)}: "${comandoParaLog(logBody)}"`);
+    console.log(`\n🚀 [${horaParaLog()}] Comando detectado de ${ocultarId(from)}: "${comandoParaLog(logBody)}"`);
 
     await conTimeout(handleCommand(message, client), REPLY_TIMEOUT, `comando "${comandoParaLog(logBody)}"`);
     timeoutsReplySeguidos = 0; // respondió ok → la página está sana
