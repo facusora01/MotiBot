@@ -6,3 +6,6 @@ node_modules/
 bot_session/
 bot_session_test/
 .tunnel_url
+# Bitácora y plan de desarrollo: solo locales, el repo es público.
+docs/BITACORA.md
+docs/PLAN.md
