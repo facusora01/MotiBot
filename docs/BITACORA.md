@@ -47,7 +47,16 @@ memoria (server con 1,8 GB y swap en uso): se midió ffmpeg con un video
 `-threads 1`, una conversión a la vez y no se arranca con menos de 300 MB
 libres (`os.freemem()`, que en Linux es MemAvailable).
 
-**Por dónde seguir.** Probar los tres tipos en un grupo.
+El sticker animado ya sale, pero la nota de voz fallaba con "Data passed to
+getter must include an id property". Es un bug de whatsapp-web.js 1.34.7 con
+WA Web actual (issue #201921, arreglo en el PR #201923, sin publicar en npm):
+rompe el envío de toda media que no sea sticker, así que `/mbot image`
+probablemente también estaba roto. `index.js` mete el arreglo de una línea
+(`delete message.__x_id`) en el código que se inyecta en la página, y un
+test avisa si una actualización de la librería lo deja de aplicar.
+
+**Por dónde seguir.** Probar `/mbot sticker sound` y `/mbot image` en un
+grupo. Sacar el parche cuando npm publique el PR #201923.
 
 ## 2026-12-01 — Borrado de los chats sin frases, y bot caído
 

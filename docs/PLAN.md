@@ -28,3 +28,5 @@
 - **Baja — stickers desde stickers animados.** El decoder WebP de ffmpeg no
   lee WebP animado: responder a un sticker animado con `/mbot sticker` da
   error. Las fotos, videos, GIFs y stickers estáticos andan.
+- **Baja — sacar el parche de `__x_id` de `index.js`** cuando whatsapp-web.js
+  publique en npm el PR #201923.
