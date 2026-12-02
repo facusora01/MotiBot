@@ -1,5 +1,29 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Dependencias y ffmpeg sin secretos
+
+**Qué se hizo.** Una auditoría pensada desde ISO 27001/27701 no encontró
+inyección SQL, de comandos ni path traversal. Encontró dos cosas urgentes:
+
+- `npm audit` daba 24 vulnerabilidades. `ws@8.22.0` se podía tumbar con pings
+  sin autenticar, y el gateway del LLM está expuesto. `npm audit fix` subió
+  ws a 8.23.1 y arregló la cadena de express. nodemailer pasó a la 10: el uso
+  de `notify.js` (createTransport y sendMail) no cambia. Quedan 17, todas en
+  zod y en la descarga de Chromium de puppeteer, que no se alcanzan (ver PLAN).
+  Se agregó `.github/dependabot.yml`, semanal.
+- ffmpeg parsea archivos de cualquier miembro y heredaba el entorno entero
+  (`LLM_KEY_SECRET`, `SMTP_PASS`, `PAIR_TOKEN`). Ahora corre con el entorno
+  vacío (solo `SystemRoot` en Windows).
+
+**Decisión de Facu.** Hacer estos dos primero y después el módulo de acceso al
+panel web (queda en el PLAN como prioridad alta).
+
+**Qué se probó.** `npm test` (incluye stickers con ffmpeg) y un envío de
+nodemailer 10 con `jsonTransport`.
+
+**Qué no se probó.** Un mail real con nodemailer 10 ni un sticker en el server
+Linux con el entorno vacío.
+
 ## 2026-12-02 — Las 7 alertas de seguridad de code scanning
 
 **Qué se hizo.** GitHub (CodeQL) marcó 7 alertas. Las 7 se arreglaron:

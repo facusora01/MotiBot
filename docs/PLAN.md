@@ -21,12 +21,25 @@
   `jsStr`, límite de 60 pedidos cada 15 min por IP en `/frases`, `/ideas` y
   `/pair`, llaves comparadas en tiempo constante y permisos de solo lectura
   para el token del workflow de deploy.
+- Dependencias al día (2026-12-02): `npm audit fix` (ws, express y su
+  cadena), nodemailer 10 y Dependabot semanal. ffmpeg corre sin el entorno
+  del bot, así no ve las keys.
 
 ## En curso
 
 - Nada.
 
 ## Pendiente
+
+- **Alta — módulo de acceso al panel web.** Juntar en un solo lugar la
+  validación de las 4 rutas: solo ids `@g.us` de grupos activos, no mostrar el
+  nombre antes de la llave, llave de 128 bits que rota en la baja, headers
+  contra iframes y `no-referrer`, validar el body de los DELETE.
+- **Baja — vulnerabilidades que quedan en `npm audit`.** zod (por el SDK de
+  Anthropic y chromium-bidi) y la cadena de descarga de Chromium de puppeteer
+  (basic-ftp, extract-zip, glob, minimatch). No se alcanzan en runtime: el bot
+  no valida entrada con zod ni descarga Chromium. Se van cuando
+  whatsapp-web.js y el SDK actualicen.
 
 - **Media — irse de los grupos borrados.** El bot sigue adentro de los grupos
   que se borraron de la base. Si alguien hace `/mbot add` ahí, se vuelve a
