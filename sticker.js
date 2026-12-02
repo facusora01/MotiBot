@@ -136,7 +136,9 @@ async function comandoSticker(message) {
   if (enCurso >= MAX_EN_CURSO) return { texto: "⏳ Estoy armando otros stickers, probá en un ratito." };
   enCurso++;
   try {
-    const media = await fuente.downloadMedia();
+    if (fuente._data?.size > MAX_ENTRADA) return { texto: "❌ Ese archivo es muy pesado. Probá con uno de menos de 16 MB." };
+    // La bajada de archivos.js: la de la librería falla con algunos videos.
+    const media = await require("./archivos").bajar(fuente);
     if (!media) return { texto: "❌ No pude bajar ese archivo. Probá mandarlo de nuevo." };
     if (!DEMUXER[tipoBase(media.mimetype)]) return { texto: "❌ Solo puedo hacer stickers de fotos, videos y GIFs." };
     const r = await armarSticker(media, { sonido: Boolean(arg) });

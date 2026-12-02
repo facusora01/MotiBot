@@ -203,4 +203,4 @@ function olvidar(chat) {
   contexto.delete(chat);
 }
 
-module.exports = { esArchivo, registrar, tomarSueltos, leer, delContexto, sumarAlContexto, olvidar, LIMITE };
+module.exports = { esArchivo, registrar, tomarSueltos, leer, bajar, delContexto, sumarAlContexto, olvidar, LIMITE };
