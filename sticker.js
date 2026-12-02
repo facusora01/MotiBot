@@ -213,7 +213,19 @@ function probarAudio(pupPage, sa) {
           downloadQpl: { addAnnotations() { return this; }, addPoint() { return this; } },
         });
         const b = new Uint8Array(buf);
-        res.push(`${type}: ok ${b.length} bytes, ${String.fromCharCode(...b.slice(0, 4))}`);
+        // Encabezado opus (solo formato): canales, pre-skip, frecuencia, y el
+        // vendor de OpusTags.
+        const txt = String.fromCharCode(...b.slice(0, 200));
+        const h = txt.indexOf("OpusHead");
+        const dv = new DataView(buf);
+        const head = h < 0 ? "sin OpusHead" :
+          `v${b[h + 8]} ch=${b[h + 9]} preskip=${dv.getUint16(h + 10, true)} hz=${dv.getUint32(h + 12, true)} gain=${dv.getInt16(h + 16, true)} map=${b[h + 18]}`;
+        const t = txt.indexOf("OpusTags");
+        const vendor = t < 0 ? "?" : txt.substr(t + 12, Math.min(dv.getUint32(t + 8, true), 40));
+        // Páginas ogg: cantidad y granule de la última (duración real).
+        let paginas = 0;
+        for (let i = 0; i + 4 <= b.length; i++) if (b[i] === 79 && b[i + 1] === 103 && b[i + 2] === 103 && b[i + 3] === 83) paginas++;
+        res.push(`${type}: ok ${b.length} bytes, ${head}, vendor="${vendor}", páginas=${paginas}`);
       } catch (e) {
         res.push(`${type}: falló (${String(e?.message || e).slice(0, 60)})`);
       }

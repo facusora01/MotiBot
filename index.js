@@ -412,6 +412,27 @@ client.on("ready", async () => {
 
   console.log("🤖 Bot listo y conectado a WhatsApp!\n");
 
+  // Diagnóstico de stickers con sonido: cómo arma WhatsApp Web el mensaje con
+  // stickerAudio. Busca en los scripts de la página y loguea el código de
+  // alrededor (código de WhatsApp, nada de mensajes).
+  setTimeout(() => client.pupPage.evaluate(async () => {
+    const urls = performance.getEntriesByType("resource").map((e) => e.name).filter((u) => /\.js(\?|$)/.test(u));
+    const out = [];
+    for (const u of [...new Set(urls)]) {
+      try {
+        const src = await (await fetch(u)).text();
+        let i = -1;
+        while ((i = src.indexOf("stickerAudio", i + 1)) >= 0 && out.length < 40) {
+          out.push(`${u.split("/").pop().slice(0, 30)}@${i}: ${src.slice(Math.max(0, i - 150), i + 250).replace(/\s+/g, " ")}`);
+        }
+      } catch { /* no se pudo */ }
+    }
+    return out;
+  }).then((out) => {
+    console.log(`🔎 stickerAudio en WA Web: ${out.length} apariciones`);
+    for (const o of out) console.log(`🔎 ${o}`);
+  }).catch((e) => console.log("🔎 no pude buscar stickerAudio:", e.message)), 30000);
+
   necesitaAuth = false;
   estuvoReady = true;
   autenticadoTs = 0;
