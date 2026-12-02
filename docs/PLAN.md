@@ -38,6 +38,10 @@
   web, y rechaza links. En grupos, el archivo citado entra solo si es de quien
   pregunta. El grupo se entera, al prender el live, de a dónde van sus
   mensajes.
+- Logs sin datos personales (2026-12-02), con `log-privado.js`: teléfonos y
+  lids con los últimos 4 dígitos, chats privados sin el nombre de la persona,
+  de cada comando solo las dos primeras palabras, sin el texto de las frases,
+  sin el nombre del cumpleañero y sin el código de vinculación.
 
 ## En curso
 
@@ -48,6 +52,10 @@
 - **Baja — tope de memoria para ffmpeg.** Hoy lo acotan la cola (de a uno)
   y el timeout de 60 s. Agregarlo si el server muestra presión de memoria;
   ojo, `prlimit --as` puede romper ffmpeg por la memoria virtual de los hilos.
+- **Media — rotación de los logs de PM2 en el server.** `pm2 install
+  pm2-logrotate` y fijar retención (por ejemplo, `pm2 set pm2-logrotate:retain
+  14`). Hoy los logs crecen sin límite y guardan lo de antes de este cambio.
+  Toca el server: lo confirma Facu.
 - **Baja — alias en inglés de `/mbot llave nueva`** (`/mbot key new`) en
   `comandos-en.js`.
 - **Baja — CSP estricta en los paneles.** Hoy la CSP es solo

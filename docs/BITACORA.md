@@ -1,5 +1,39 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — Logs sin datos personales
+
+**Qué se hizo.** Los logs de PM2 guardaban teléfonos, nombres de personas, el
+texto de los comandos y el código de vinculación. `log-privado.js` tiene
+cuatro helpers y se aplicaron en `index.js`, `commands.js`, `live.js`,
+`llm.js`, `panel.js` y `panel-web.js`:
+
+- `ocultarId`: `5491122334455@c.us` pasa a `…4455@c.us`. Los grupos (`@g.us`)
+  van enteros, para poder buscarlos en la base.
+- `ocultarIds`: lo mismo dentro de un texto (el log de `isAdmin=false`).
+- `chatParaLog`: un grupo por nombre e id; un chat privado solo por su id
+  tapado, porque su "nombre" es el de la persona.
+- `comandoParaLog`: de un comando, solo las dos primeras palabras
+  (`/mbot new …`). El resto puede ser una frase, una pregunta o un cumpleaños.
+
+También se sacaron el texto de la frase enviada, el nombre del cumpleañero
+(también de la etiqueta de timeout) y el código de vinculación, que es una
+credencial y se ve en `/pair`. El dueño de un LLM se loguea por su número de
+LLM y no por su nombre o teléfono.
+
+**Decisiones.** Facu pidió avanzar solo con las recomendaciones: últimos 4
+dígitos y no el número entero ni un hash; los grupos enteros; el mail de
+alertas se sigue logueando (es el del admin).
+
+**Qué se probó.** `npm test` con 4 casos nuevos sobre los helpers. Una
+búsqueda en el código de variables con datos personales dentro de
+`console.*`: lo que queda son nombres de grupos, el mail del admin y nombres
+de herramientas. La salida de los tests no sirve como prueba: casi no pasa por
+esos logs.
+
+**Qué no se probó.** Los logs reales en el server después del deploy.
+**Pendiente.** `pm2-logrotate` en el server (ver PLAN): los logs viejos siguen
+ahí con los datos de antes.
+
 ## 2026-12-02 — Permisos de las tools del LLM
 
 **Qué se hizo.** En el privado del super admin, el modelo tenía a la vez la

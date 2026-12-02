@@ -344,7 +344,7 @@ function montarPanel(app) {
 
       try {
         borrar(groupId, ids);
-        console.log(`✅ Se borraron ${ids.length} ${panel} del grupo ${groupId}.`);
+        console.log(`✅ Se borraron ${ids.length} ${panel} del chat ${require("./log-privado").ocultarId(groupId)}.`);
         res.json({ success: true });
       } catch (error) {
         console.error(`❌ Error borrando ${panel}:`, error);

@@ -1,4 +1,5 @@
 const db = require("./database");
+const { ocultarId, ocultarIds, comandoParaLog } = require("./log-privado");
 const { mandarLlave } = require("./panel-web");
 const { handleAdminPanel, AYUDA: AYUDA_PANEL } = require("./panel");
 const live = require("./live");
@@ -219,7 +220,7 @@ async function participantesDelGrupo(client, groupId) {
       });
     }, groupId);
   } catch (e) {
-    console.warn(`⚠️ No pude leer los participantes de ${groupId} desde el Store:`, e.message);
+    console.warn(`⚠️ No pude leer los participantes de ${ocultarId(groupId)} desde el Store:`, e.message);
     return null;
   }
 }
@@ -293,9 +294,9 @@ async function isAdmin(message, client) {
 
     const isAdminResult = participant?.isAdmin || participant?.isSuperAdmin || false;
     if (!isAdminResult) {
-      console.log(`🔒 isAdmin=false en ${groupId}: remitente [${[...identidades].join(", ")}], ` +
+      console.log(ocultarIds(`🔒 isAdmin=false en ${groupId}: remitente [${[...identidades].join(", ")}], ` +
         `${participant ? "es participante sin admin" : `no matcheó entre ${participants.length} participantes ` +
-        `(ej: ${participants.slice(0, 3).map((p) => p.id._serialized).join(", ")})`}`);
+        `(ej: ${participants.slice(0, 3).map((p) => p.id._serialized).join(", ")})`}`));
     }
     setCachedAdmin(groupId, number, isAdminResult);
     
@@ -541,7 +542,7 @@ function construirListadoIdeas(ideas) {
 async function detenerEmergencia(message, number) {
   await message.reply("⚠️ *PROTOCOLO DE EMERGENCIA ACTIVADO* ⚠️\n\nApagando procesos `motibot` y `cloudflare-tunnel` inmediatamente. Para volver a subir el sistema, deberás entrar por SSH al servidor.");
 
-  console.error(`🚨 DETENCIÓN DE EMERGENCIA solicitada por ${number} a las ${new Date().toISOString()}`);
+  console.error(`🚨 DETENCIÓN DE EMERGENCIA solicitada por ${ocultarId(number)} a las ${new Date().toISOString()}`);
 
   exec("pm2 stop motibot cloudflare-tunnel", (error, stdout, stderr) => {
     if (error) {
@@ -1323,7 +1324,7 @@ async function handleCommand(message, client) {
         const chat = await message.getChat();
         nombreChat = chat?.name || null;
       } catch (e) {
-        console.warn(`⚠️ No pude leer el nombre del chat ${groupId}:`, e.message);
+        console.warn(`⚠️ No pude leer el nombre del chat ${ocultarId(groupId)}:`, e.message);
       }
       // Plan B: el nombre directo del Store, sin pasar por getChat().
       if (!nombreChat) nombreChat = await nombreDelGrupo(client, groupId);
@@ -1523,7 +1524,7 @@ async function handleCommand(message, client) {
     
   } catch (error) {
     // Tapando keys: /mbot llm api add lleva una y no puede terminar en un log.
-    console.error(`❌ Error fatal en handleCommand (Comando: ${require("./llm-api").taparKeys(message.body)}):`, error);
+    console.error(`❌ Error fatal en handleCommand (Comando: ${comandoParaLog(require("./llm-api").taparKeys(message.body))}):`, error);
     return message.reply("⚠️ ¡Uy! Me tropecé con un cable interno procesando eso. Denme unos minutos que me reinicio.");
   }
 }
@@ -1779,7 +1780,7 @@ async function handleReaction(reaction, client) {
       const poll = polls.find((p) => candidatos.includes(p.msg_id));
       if (!poll || !puedeSincronizar(poll.msg_id)) return;
 
-      console.log(`👍 Reacción en ${chatId} → sincronizo listado ${poll.msg_id}`);
+      console.log(`👍 Reacción en ${ocultarId(chatId)} → sincronizo listado ${poll.msg_id}`);
       await sincronizarVotosConEspera(client, poll);
       return;
     }
