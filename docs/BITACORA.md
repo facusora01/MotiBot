@@ -1,5 +1,25 @@
 # Bitácora de MotiBot
 
+## 2026-12-02 — La cola de stickers prometía la mitad del tiempo
+
+**Qué se hizo.** Facu probó la cola en 2° o 3° lugar: le prometió unos 45
+segundos y el sticker tardó 1 min 30 s. Había dos causas. Primero, fotos y
+videos compartían un solo promedio, así que una foto previa lo bajaba y un
+video se estimaba como si fuera rápido. Segundo, se medía solo bajar y
+convertir el archivo, sin subir el audio ni mandar el sticker. Ahora
+`sticker.js` lleva un promedio por tipo (fotos arrancan en 8 s, videos y GIF
+en 45 s). Cada pedido de la cola suma según su tipo, que se sabe antes de
+bajar el archivo. El envío pasa a correr dentro del turno de la cola (un
+`enviar` que le pasa `index.js`), así lo medido es lo que espera la gente. A
+cambio, el que sigue espera también ese envío. El log muestra los segundos de
+cada sticker.
+
+**Qué se probó.** `npm test`, con un caso nuevo: con un video armándose y una
+foto y otro video en la cola, la estimación suma según el tipo.
+
+**Qué no se probó.** La cola real en WhatsApp. Por dónde seguir: repetir la
+prueba con 2 o 3 videos y ajustar los valores iniciales con el log.
+
 ## 2026-12-02 — Video sin sonido ya no da sticker "con sonido" mudo
 
 **Qué se hizo.** Facu encontró que un video sin sonido salía como sticker con
