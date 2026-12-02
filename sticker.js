@@ -11,10 +11,20 @@
 const fs = require("fs").promises;
 const os = require("os");
 const path = require("path");
-const crypto = require("crypto");
 const { execFile } = require("child_process");
 
 const FFMPEG = process.env.FFMPEG_PATH || require("ffmpeg-static");
+
+// Los archivos que manda la gente nunca se guardan: se usan y se descartan.
+// ffmpeg necesita leerlos de un archivo (un mp4 puede tener el índice al
+// final), así que van a una carpeta temporal que se borra al terminar. En
+// Linux esa carpeta está en /dev/shm, en RAM: nunca tocan el disco. Y al
+// arrancar se borra lo que haya quedado si el proceso se cayó a mitad.
+const TEMP = require("fs").existsSync("/dev/shm") ? "/dev/shm" : os.tmpdir();
+const PREFIJO = "motibot-sticker-";
+for (const f of require("fs").readdirSync(TEMP)) {
+  if (f.startsWith(PREFIJO)) require("fs").rmSync(path.join(TEMP, f), { recursive: true, force: true });
+}
 
 const NOMBRE = "Motibot";
 const DURACION = 6; // segundos de animación y de audio
@@ -65,7 +75,7 @@ async function armarSticker(media, { sonido = false } = {}) {
   if (entrada.length > MAX_ENTRADA) throw new Error("archivo muy grande");
 
   const animado = !tipo.startsWith("image/") || tipo === "image/gif";
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "motibot-sticker-"));
+  const dir = await fs.mkdtemp(path.join(TEMP, PREFIJO));
   const src = path.join(dir, "in");
   const out = path.join(dir, "out.webp");
   const leer = ["-protocol_whitelist", "file", "-f", demuxer, "-i", src];
