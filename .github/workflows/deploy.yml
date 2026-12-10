@@ -64,7 +64,9 @@ jobs:
             git reset --hard origin/main
             
             # 2. INSTALACIÓN DE PRODUCCIÓN
-            npm ci --omit=dev
+            # --omit=optional va explícito: el --omit=dev de la línea pisa el
+            # omit=optional del .npmrc.
+            npm ci --omit=dev --omit=optional
             
             # 3. REINICIO DE TÚNEL (vía wrapper tunnel.sh)
             # El quick tunnel rota la URL en cada arranque. tunnel.sh la captura de
