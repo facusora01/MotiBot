@@ -48,7 +48,8 @@ que importan para retomarlo.
   español que también es habla común ("hora", "lista", "frase") cuenta como
   comando solo sola o con un argumento de comando (`pareceCharla`).
 - **Instalación sin opcionales ni navegadores (2026-12-10).** `.npmrc` omite
-  las dependencias opcionales: las de whatsapp-web.js (archiver, fs-extra,
+  las dependencias opcionales (el deploy pasa `--omit=optional` aparte, porque
+  su `--omit=dev` pisa el `.npmrc`): las de whatsapp-web.js (archiver, fs-extra,
   unzipper) son solo para RemoteAuth, y el bot usa LocalAuth. `.puppeteerrc.cjs`
   le dice a Puppeteer que no baje navegadores, porque el bot usa el Chromium
   del sistema. Así no se instala `unzipper` y nunca corre `extract-zip`, que
