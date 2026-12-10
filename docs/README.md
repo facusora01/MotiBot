@@ -47,6 +47,14 @@ que importan para retomarlo.
   muestra un solo nombre por comando. Con el live prendido, una palabra en
   español que también es habla común ("hora", "lista", "frase") cuenta como
   comando solo sola o con un argumento de comando (`pareceCharla`).
+- **Instalación sin opcionales ni navegadores (2026-12-10).** `.npmrc` omite
+  las dependencias opcionales: las de whatsapp-web.js (archiver, fs-extra,
+  unzipper) son solo para RemoteAuth, y el bot usa LocalAuth. `.puppeteerrc.cjs`
+  le dice a Puppeteer que no baje navegadores, porque el bot usa el Chromium
+  del sistema. Así no se instala `unzipper` y nunca corre `extract-zip`, que
+  tienen vulnerabilidades sin parche. Pendiente: pasar el servidor a Node 22,
+  que es lo que piden better-sqlite3 13 y @puppeteer/browsers 3 (este ya no
+  usa extract-zip).
 - **Repo público.** Secretos y teléfonos solo en `.env`. Los logs de Actions
   son públicos: no se imprime la URL del túnel ni nada sensible.
 - **Licencia MIT, crédito pedido y no exigido.** El README pide una mención a
