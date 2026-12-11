@@ -353,6 +353,9 @@ reinicia PM2 (bot + túnel) en cada push a `main`. Requiere los secrets
 `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY` y `TAILSCALE_AUTHKEY` configurados
 en el repo.
 
+`main` está protegida: no se puede pushear directo, todo entra por PR (también
+los cambios del dueño). Para colaborar, ver [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ---
 
 ## Tests
