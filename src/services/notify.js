@@ -46,7 +46,7 @@ function explicarFalla(e) {
       "         deja crear app passwords.\n" +
       "      3. La app password fue revocada o regenerada: hay que crear una nueva.\n" +
       `      4. SMTP_USER (${usuario}) no es la misma cuenta que generó la app password.\n\n` +
-      "   Después de corregir el .env: pm2 restart motibot && node probar-mail.js\n"
+      "   Después de corregir el .env: pm2 restart motibot && node scripts/probar-mail.js\n"
     );
     return;
   }

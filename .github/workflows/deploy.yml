@@ -68,15 +68,15 @@ jobs:
             # omit=optional del .npmrc.
             npm ci --omit=dev --omit=optional
             
-            # 3. REINICIO DE TÚNEL (vía wrapper tunnel.sh)
-            # El quick tunnel rota la URL en cada arranque. tunnel.sh la captura de
+            # 3. REINICIO DE TÚNEL (vía wrapper scripts/tunnel.sh)
+            # El quick tunnel rota la URL en cada arranque. scripts/tunnel.sh la captura de
             # la salida de cloudflared y la escribe en .tunnel_url; el bot la lee EN
             # VIVO al armar links. Así, si el túnel reinicia solo (crash/reboot), el
             # bot usa la URL nueva sin sed ni reinicio. delete+start: args limpios.
-            chmod +x tunnel.sh
+            chmod +x scripts/tunnel.sh
             pm2 delete cloudflare-tunnel || true
             # Puerto 3001: propio de MotiBot.
-            pm2 start ./tunnel.sh --name cloudflare-tunnel --interpreter bash -- 3001
+            pm2 start ./scripts/tunnel.sh --name cloudflare-tunnel --interpreter bash -- 3001
 
             echo "⏳ Esperando a Cloudflare..."
             sleep 15

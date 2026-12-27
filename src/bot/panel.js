@@ -2,7 +2,7 @@
 // Todo se referencia por el NÚMERO de la lista de `/admin groups` (los ids de
 // WhatsApp son impronunciables); ese orden es estable porque getAllGroups()
 // ordena solo por id de alta, así dar de baja un grupo no renumera al resto.
-const db = require("./database");
+const db = require("../services/database");
 
 const AYUDA = `
 🛠️ *Panel de MotiBot* — solo super admins
@@ -73,7 +73,7 @@ async function recuperarNombres(client, grupos) {
     const nombre = await nombreDelGrupo(client, g.group_id);
     if (nombre && !db.esNombreDeRelleno(g.group_id, nombre)) {
       db.renombrarGrupo(g.group_id, nombre);
-      console.log(`🏷️ Recuperé el nombre de ${require("./log-privado").ocultarId(g.group_id)}: "${g.group_name}" → "${nombre}"`);
+      console.log(`🏷️ Recuperé el nombre de ${require("../services/log-privado").ocultarId(g.group_id)}: "${g.group_name}" → "${nombre}"`);
       recuperados++;
     }
   }
@@ -217,7 +217,7 @@ async function comandoBorrar(message, arg, confirmacion) {
   }
 
   db.deleteGroupCompleto(grupo.group_id);
-  console.warn(`🗑️ Chat borrado desde el panel: ${require("./log-privado").chatParaLog(grupo.group_id, grupo.group_name)}`);
+  console.warn(`🗑️ Chat borrado desde el panel: ${require("../services/log-privado").chatParaLog(grupo.group_id, grupo.group_name)}`);
 
   return message.reply(
     `🗑️ Borré *${grupo.group_name}* y todos sus datos.\n\n_Ojo: los números de \`/admin groups\` se corrieron._`

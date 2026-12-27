@@ -21,8 +21,8 @@ if (BASE_TEMPORAL) {
   });
 }
 
-const db = require("./database");
-const { handleCommand, clearAdminCache } = require("./commands");
+const db = require("./src/services/database");
+const { handleCommand, clearAdminCache } = require("./src/bot/commands");
 
 let hasFailed = false;
 
@@ -92,8 +92,8 @@ function chequear(condicion, mensaje) {
 async function testsLlm() {
   const fs = require("fs");
   const path = require("path");
-  const P = require("./llm-protocol");
-  const live = require("./live");
+  const P = require("./src/llm/protocol");
+  const live = require("./src/bot/live");
 
   console.log("\n--- Test 11: El protocolo solo acepta auth y reply ---");
   const token = P.generarToken();
@@ -217,7 +217,7 @@ async function testsLlm() {
     [/\bimport\s*\(/, "import dinámico"],
     [/require\(\s*[^"'\s)]/, "require con ruta variable"],
   ];
-  for (const archivo of ["llm-gateway.js", "llm-protocol.js", "live.js", "motibot-agent.js", "imagen-sanitizer.js"]) {
+  for (const archivo of ["src/llm/gateway.js", "src/llm/protocol.js", "src/bot/live.js", "agent/motibot-agent.js", "src/media/sanitizer.js"]) {
     const codigo = fs.readFileSync(path.join(__dirname, archivo), "utf8");
     const encontrados = PROHIBIDO.filter(([re]) => re.test(codigo)).map(([, nombre]) => nombre);
     chequear(encontrados.length === 0, `${archivo} limpio${encontrados.length ? ` (encontré: ${encontrados.join(", ")})` : ""}`);
@@ -225,7 +225,7 @@ async function testsLlm() {
 
   // llm.js es el único que toca child_process: solo para lanzar el gateway
   // (un archivo fijo), nunca exec/spawn.
-  const lanzador = fs.readFileSync(path.join(__dirname, "llm.js"), "utf8");
+  const lanzador = fs.readFileSync(path.join(__dirname, "src", "llm", "llm.js"), "utf8");
   chequear(!/\b(exec|execSync|execFile|execFileSync|spawn|spawnSync)\b/.test(lanzador), "llm.js no usa exec ni spawn");
   chequear((lanzador.match(/\bfork\(/g) || []).length === 1 && /fork\(GATEWAY_PATH,/.test(lanzador), "llm.js solo hace fork del gateway");
   chequear(/--allow-fs-read=/.test(lanzador) && !/--allow-(child-process|worker|addons|fs-write)/.test(lanzador),
@@ -233,21 +233,21 @@ async function testsLlm() {
 
   // imagen.js es el otro que toca child_process: solo para lanzar el
   // saneador (un archivo fijo), nunca exec/spawn, y sin permisos de más.
-  const saneadorLanzador = fs.readFileSync(path.join(__dirname, "imagen.js"), "utf8");
+  const saneadorLanzador = fs.readFileSync(path.join(__dirname, "src", "media", "imagen.js"), "utf8");
   chequear(!/\b(exec|execSync|execFile|execFileSync|spawn|spawnSync)\b/.test(saneadorLanzador) &&
     (saneadorLanzador.match(/\bfork\(/g) || []).length === 1 && /fork\(SANITIZER_PATH,/.test(saneadorLanzador) &&
     !/--allow-(child-process|worker|addons|fs-write)/.test(saneadorLanzador),
     "imagen.js solo lanza el saneador, encerrado");
-  const saneador = fs.readFileSync(path.join(__dirname, "imagen-sanitizer.js"), "utf8");
+  const saneador = fs.readFileSync(path.join(__dirname, "src", "media", "sanitizer.js"), "utf8");
   chequear(/process\.permission/.test(saneador) && /process\.exit\(78\)/.test(saneador) && /maxResolutionInMP/.test(saneador),
     "el saneador se niega a correr sin sandbox y limita la resolución");
 
-  const gw = fs.readFileSync(path.join(__dirname, "llm-gateway.js"), "utf8");
+  const gw = fs.readFileSync(path.join(__dirname, "src", "llm", "gateway.js"), "utf8");
   chequear(/process\.permission/.test(gw) && /process\.exit\(78\)/.test(gw), "el gateway se niega a correr sin sandbox");
   chequear(/listen\(PORT, "127\.0\.0\.1"/.test(gw), "el gateway escucha solo en loopback");
 
   // Lado del usuario: el agente se encierra solo y no le da tools al modelo.
-  const agente = fs.readFileSync(path.join(__dirname, "motibot-agent.js"), "utf8");
+  const agente = fs.readFileSync(path.join(__dirname, "agent", "motibot-agent.js"), "utf8");
   chequear(/if \(!process\.permission \|\|/.test(agente) && /"fs\.read", "fs\.write"/.test(agente),
     "el agente se niega a correr sin sandbox");
   chequear(!/\btools\s*:/.test(agente) && !/tool_calls/.test(agente), "el agente no le ofrece tools al modelo");
@@ -281,7 +281,7 @@ async function testsLlm() {
   // El saneador de verdad (necesita el modelo de permisos de Node 20+).
   if (process.allowedNodeEnvironmentFlags.has("--permission") || process.allowedNodeEnvironmentFlags.has("--experimental-permission")) {
     const jpeg = require("jpeg-js");
-    const { sanear } = require("./imagen");
+    const { sanear } = require("./src/media/imagen");
     const px = Buffer.alloc(128 * 128 * 4, 200);
     const valida = Buffer.from(jpeg.encode({ data: px, width: 128, height: 128 }, 90).data);
     const poliglota = Buffer.concat([valida, Buffer.from("PK\u0003\u0004<script>alert(1)</script>")]);
@@ -298,10 +298,10 @@ async function testsLlm() {
   }
 
   console.log("\n--- Test 13b: Descarga verificable del agente ---");
-  const d = require("./llm").descargaAgente();
-  const huella = require("crypto").createHash("sha256").update(fs.readFileSync(path.join(__dirname, "motibot-agent.js"))).digest("hex");
+  const d = require("./src/llm/llm").descargaAgente();
+  const huella = require("crypto").createHash("sha256").update(fs.readFileSync(path.join(__dirname, "agent", "motibot-agent.js"))).digest("hex");
   chequear(d.huella === huella, "la huella que se muestra es la del archivo");
-  chequear(/^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/main\/motibot-agent\.js$/.test(d.codigo),
+  chequear(/^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/main\/agent\/motibot-agent\.js$/.test(d.codigo),
     `el link es al código en GitHub (${d.codigo})`);
   chequear(!/ghp_|@github\.com|:\/\/[^/]*@/.test(JSON.stringify(d)), "los links no llevan credenciales");
 
@@ -319,7 +319,7 @@ async function testsLlm() {
   db.deleteGroupCompleto(gNombre);
 
   console.log("\n--- Test 13d: Comandos en inglés ---");
-  const { traducirComando } = require("./comandos-en");
+  const { traducirComando } = require("./src/bot/comandos-en");
   const traducciones = [
     ["/mbot phrases on", "/mbot frases on"], ["/mbot models", "/mbot modelos"], ["/mbot imagen gato", "/mbot image gato"],
     ["/admin groups", "/admin groups"], ["/admin disable 3", "/admin baja 3"], ["/admin enable 3", "/admin alta 3"],
@@ -349,7 +349,7 @@ async function testsLlm() {
   // Lo que se le muestra a la gente (entre comillas invertidas) ya no ofrece
   // los nombres viejos en español.
   const RE_VIEJO = /\\?`\/(mbot frases|admin (grupos|borrar|salir|baja|alta|decir|nombre))\b/;
-  for (const archivo of ["commands.js", "panel.js", "live.js"]) {
+  for (const archivo of ["src/bot/commands.js", "src/bot/panel.js", "src/bot/live.js"]) {
     const codigo = fs.readFileSync(path.join(__dirname, archivo), "utf8");
     const m = codigo.match(RE_VIEJO);
     chequear(!m, `${archivo} muestra los comandos en inglés${m ? ` (quedó: ${m[0]})` : ""}`);
@@ -359,7 +359,7 @@ async function testsLlm() {
 
   // Ningún alias puede pisar el nombre de otro comando: ni como clave ni
   // apuntando a algo que no existe.
-  const { MBOT, RAIZ, ADMIN, ARGS } =require("./comandos-en");
+  const { MBOT, RAIZ, ADMIN, ARGS } =require("./src/bot/comandos-en");
   const internos = {
     mbot: ["help", "status", "add", "remove", "list", "stop", "time", "lang", "use", "llave", "clock", "freq", "phrase",
       "frases", "modelos", "llm", "live", "borrar", "image", "sticker"],
@@ -381,12 +381,12 @@ async function testsLlm() {
   for (const [sub, tabla] of Object.entries(ARGS)) revisar(`arg ${sub}`, tabla, internos.arg);
   chequear(!choques.length, `ningún alias pisa a otro comando${choques.length ? ` (${choques.join("; ")})` : ""}`);
   // Con el live prendido, "@MotiBot hora de irnos?" es una pregunta; "@MotiBot hora", un comando.
-  const { pareceCharla } = require("./comandos-en");
+  const { pareceCharla } = require("./src/bot/comandos-en");
   chequear(pareceCharla("hora de irnos?") && pareceCharla("lista de compras") && pareceCharla("frase motivadora para hoy") &&
     !pareceCharla("hora") && !pareceCharla("frase on") && !pareceCharla("cumple lista") && !pareceCharla("idioma en") &&
     !pareceCharla("frecuencia 3") && !pareceCharla("help me with this"),
     "una palabra en español de todos los días es comando solo sola o con un argumento de comando");
-  chequear(require("./comandos-en").traducirComando("/mbot borrar mis datos confirm") === "/mbot borrar mis datos confirmar",
+  chequear(require("./src/bot/comandos-en").traducirComando("/mbot borrar mis datos confirm") === "/mbot borrar mis datos confirmar",
     "\"confirm\" también vale con el comando en español");
 
   // El modo live no manda los alias a la IA: son comandos.
@@ -419,8 +419,8 @@ async function testsLlm() {
   console.log("\n--- Test 15: Keys de IA (Claude) ---");
   // El secreto se setea acá: llm-api lo lee en cada llamada, no al cargar.
   process.env.LLM_KEY_SECRET = require("crypto").randomBytes(32).toString("base64");
-  const llmApi = require("./llm-api");
-  const llm = require("./llm");
+  const llmApi = require("./src/llm/llm-api");
+  const llm = require("./src/llm/llm");
   chequear(llmApi.habilitado(), "con LLM_KEY_SECRET de 32 bytes las keys quedan habilitadas");
 
   const keyFalsa = "sk-ant-api03-ABCDEFGHIJKLMNOP1234";
@@ -480,7 +480,7 @@ async function testsLlm() {
   chequear(!tapado.includes("SECRETO") && tapado.includes("claude-haiku-5-5"), "taparKeys saca la key de lo que se loguea");
 
   console.log("\n--- Test 16: Herramientas de Claude ---");
-  const tools = require("./tools");
+  const tools = require("./src/bot/tools");
   const nombresTools = tools.DEFINICIONES.map((d) => d.name);
   chequear(!nombresTools.some((n) => /pizarra|precio|carry|alerta/.test(n)),
     "no quedan herramientas de granos");
@@ -663,8 +663,8 @@ async function testsLlm() {
 
     // El historial vive en la DB: sobrevive a recargar el módulo.
     live._memoria.recordar(gHist, 7, "¿quedó guardado?", "sí");
-    delete require.cache[require.resolve("./live")];
-    const liveRecargado = require("./live");
+    delete require.cache[require.resolve("./src/bot/live")];
+    const liveRecargado = require("./src/bot/live");
     chequear(liveRecargado._memoria.recuerdos(gHist, 7).length === 1, "el historial sobrevive a recargar live.js");
   } catch (e) {
     chequear(false, `test de recordatorios y memoria: ${e.message}`);
@@ -690,7 +690,7 @@ async function testsLlm() {
     if (falla18) throw new K18.BadRequestError(400, {}, "x", new Headers());
     return { stop_reason: "end_turn", content: [{ type: "text", text: "Hola desde Claude." }] };
   };
-  const archivos = require("./archivos");
+  const archivos = require("./src/media/archivos");
   const g18 = "e2e-test@g.us";
   const dueno18 = "5491100000077";
   let fila18 = null;
@@ -795,7 +795,7 @@ async function testsLlm() {
   }
 
   console.log("\n--- Test 26: Gestión solo para el super admin, por privado ---");
-  const tools26 = require("./tools");
+  const tools26 = require("./src/bot/tools");
   const nombresAdmin = tools26.DEFINICIONES_ADMIN.map((d) => d.name);
   const tieneAdmin = (defs) => defs.some((d) => nombresAdmin.includes(d.name));
   chequear(!tools26.TEMAS.some((t) => tools26.TEMAS_ADMIN.includes(t)), "los docs de gestión no están entre los públicos");
@@ -874,7 +874,7 @@ async function testsLlm() {
   chequear(mandados26.length === 0, "aunque la herramienta se ejecutara, /admin say rechaza a quien no es super admin");
   // Un /admin say que empieza con "/" volvería por message_create como comando del bot.
   mandados26.length = 0; respuestas26.length = 0;
-  await require("./commands").handleCommand({ ...msgAdmin26, body: `/admin say ${nDecir} /mbot stop`, client: cliente26 }, cliente26);
+  await require("./src/bot/commands").handleCommand({ ...msgAdmin26, body: `/admin say ${nDecir} /mbot stop`, client: cliente26 }, cliente26);
   chequear(mandados26.length === 0 && respuestas26.some((r) => /no puede empezar/.test(r)),
     "/admin say no manda textos que empiezan con / (el bot los ejecutaría)");
 
@@ -934,7 +934,7 @@ async function testsLlm() {
   }
 
   // El super admin se reconoce aunque getContact() no traiga el número de su @lid.
-  const cmd26 = require("./commands");
+  const cmd26 = require("./src/bot/commands");
   const lidAdmin = { from: "888000111222333@lid", fromMe: false, getContact: async () => { throw new Error("sin contacto"); },
     client: { getContactLidAndPhone: async () => [{ pn: `${ADMIN_TEST}@c.us` }] } };
   const lidOtro = { from: "888000111222444@lid", fromMe: false, getContact: async () => ({ number: undefined }),
@@ -968,9 +968,9 @@ async function testsLlm() {
   let evaluaciones29 = 0;
   const cliente29 = { pupPage: { evaluate: async () => { evaluaciones29++; return []; } } };
   const reaccion29 = (msgId) => ({ msgId: { fromMe: true, remote: grupo29, id: msgId, _serialized: `true_${grupo29}_${msgId}` } });
-  await require("./commands").handleReaction(reaccion29(`3EB0OTRO${sufijo29}`), cliente29);
+  await require("./src/bot/commands").handleReaction(reaccion29(`3EB0OTRO${sufijo29}`), cliente29);
   chequear(evaluaciones29 === 0, "una reacción a un mensaje que no es el listado se ignora");
-  await require("./commands").handleReaction(reaccion29(`3EB0POLL${sufijo29}`), cliente29);
+  await require("./src/bot/commands").handleReaction(reaccion29(`3EB0POLL${sufijo29}`), cliente29);
   chequear(evaluaciones29 > 0, "una reacción al listado sí sincroniza");
   db.deleteGroupCompleto(grupo29);
   console.log("\n--- Test 30: /mbot modelos y esfuerzo ---");
@@ -1068,7 +1068,7 @@ async function runTests() {
     if (!response) console.log("⚠️ Servidor web no detectado localmente. Saltando...");
 
     console.log("\n--- Test 7: Muestreo Multi-API ---");
-    const { getPhrase } = require("./phrases");
+    const { getPhrase } = require("./src/bot/phrases");
     const p = await getPhrase("es");
     console.log(`✅ API Response: ${p.texto.slice(0, 30)}...`);
 
@@ -1185,7 +1185,7 @@ async function testsSticker() {
   const path = require("path");
   const { execFileSync } = require("child_process");
   const os = require("os");
-  const sticker = require("./sticker");
+  const sticker = require("./src/media/sticker");
   const ffmpeg = process.env.FFMPEG_PATH || require("ffmpeg-static");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "motibot-test-sticker-"));
   const generar = (nombre, args) => {
@@ -1226,7 +1226,7 @@ async function testsSticker() {
       i += 8 + n + (n % 2);
     }
     chequear(Math.abs(animMs / 1000 - segundos) < 0.1, `animación y audio duran lo mismo (${(animMs / 1000).toFixed(2)} s y ${segundos.toFixed(2)} s)`);
-    const live = require("./live");
+    const live = require("./src/bot/live");
     chequear(live.preguntaDelMensaje({ fromMe: false, from: "1@g.us", author: "2@c.us", body: "@motibot sticker", type: "video", hasMedia: true }, (t) => /motibot/i.test(t)) === null,
       "\"@MotiBot sticker\" es comando, no pregunta para el LLM");
     // index.js parchea el envío de media de whatsapp-web.js (__x_id): si la
@@ -1268,7 +1268,7 @@ async function testsSticker() {
 async function testsPanelWeb() {
   console.log("\n--- Test: panel web (llave por cookie) ---");
   const express = require("express");
-  const { montarPanel } = require("./panel-web");
+  const { montarPanel } = require("./src/bot/panel-web");
   const app = express();
   app.use(express.json());
   montarPanel(app);
@@ -1374,7 +1374,7 @@ runTests();
 // comandos (ISO 27701): solo los últimos 4 dígitos para seguir un caso.
 function testsLogPrivado() {
   console.log("--- Test: logs sin datos personales ---");
-  const l = require("./log-privado");
+  const l = require("./src/services/log-privado");
   chequear(l.ocultarId("5491122334455@c.us") === "…4455@c.us" && l.ocultarId("98765432101234@lid") === "…1234@lid" &&
     l.ocultarId("120363@g.us") === "120363@g.us", "ids de persona tapados, grupos enteros");
   chequear(l.ocultarIds("remitente [5491122334455, 98765432101234@lid]") === "remitente […4455, …1234@lid]",

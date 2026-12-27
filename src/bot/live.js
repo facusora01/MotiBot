@@ -11,12 +11,12 @@
 //
 // Lo que devuelve el LLM es texto y termina SOLO en un reply al grupo, siempre
 // sin poder empezar con "/" ni "@" y con la firma del modelo al final (ver
-// llm-protocol.js).
-const db = require("./database");
-const { ocultarId } = require("./log-privado");
-const llm = require("./llm");
-const llmApi = require("./llm-api");
-const P = require("./llm-protocol");
+// src/llm/protocol.js).
+const db = require("../services/database");
+const { ocultarId } = require("../services/log-privado");
+const llm = require("../llm/llm");
+const llmApi = require("../llm/llm-api");
+const P = require("../llm/protocol");
 
 // commands.js también requiere este módulo: sus helpers se piden al usarlos.
 const cmd = () => require("./commands");
@@ -75,7 +75,7 @@ const SISTEMA = [
 // docs van en el enum de leer_doc y el contenido se pide con la herramienta:
 // mandarlo entero en cada pregunta saldría caro.
 const tools = require("./tools");
-const archivos = require("./archivos");
+const archivos = require("../media/archivos");
 const SISTEMA_TOOLS = [
   "Contestá sobre cualquier tema que te pregunten (programación, ciencia, estudio, la vida, lo que sea).",
   "Para los datos del bot (recordatorios, memoria) y para explicar cómo funciona, usá sus herramientas.",
@@ -973,7 +973,7 @@ async function comandoModelos(message, client, crudo) {
 // Imágenes con el LLM de alguien del grupo que tenga la generación prendida.
 // La imagen que devuelve el agente nunca llega tal cual a WhatsApp: imagen.js
 // la re-codifica desde los píxeles en un proceso encerrado.
-const imagen = require("./imagen");
+const imagen = require("../media/imagen");
 
 const LIMITE_IMAGEN = {
   esperaUsuario: 2 * 60 * 1000, // una imagen cada 2 minutos por persona

@@ -15,7 +15,7 @@ mismo, sin tener que confiar en nadie.
 Hace falta tener [Ollama](https://ollama.com/download) y
 [Node.js 22 o más nuevo](https://nodejs.org).
 
-1. Bajá [`instalador/instalar-motibot.ps1`](../instalador/instalar-motibot.ps1)
+1. Bajá [`agent/instalador/instalar-motibot.ps1`](../agent/instalador/instalar-motibot.ps1)
    (botón de descarga de GitHub).
 2. Clic derecho sobre el archivo → **Ejecutar con PowerShell**.
 3. Pegá el token que te mandó MotiBot con `/mbot llm add`.
@@ -31,7 +31,7 @@ Con el acceso directo elegís el modelo, y al cerrar la ventana se libera la
 memoria. Si MotiBot te da un token nuevo, el mismo acceso directo te lo
 pide. Para actualizar, volvé a correr el instalador.
 
-En Mac o Linux, bajá `motibot-agent.js` y corré el comando que te manda
+En Mac o Linux, bajá `agent/motibot-agent.js` y corré el comando que te manda
 MotiBot.
 
 ## Qué hace

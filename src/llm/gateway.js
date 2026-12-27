@@ -26,7 +26,7 @@ if (typeof process.send !== "function") {
 
 const http = require("http");
 const { WebSocketServer } = require("ws");
-const P = require("./llm-protocol");
+const P = require("./protocol");
 
 const PORT = Number(process.env.LLM_PORT) || 3002;
 // Ruta de la URL pública ("/motibot-llm") cuando el 443 se comparte con otros

@@ -1,5 +1,5 @@
-const db = require("./database");
-const { ocultarId, ocultarIds, comandoParaLog } = require("./log-privado");
+const db = require("../services/database");
+const { ocultarId, ocultarIds, comandoParaLog } = require("../services/log-privado");
 const { mandarLlave } = require("./panel-web");
 const { handleAdminPanel, AYUDA: AYUDA_PANEL } = require("./panel");
 const live = require("./live");
@@ -671,7 +671,7 @@ async function borrarMisDatos(message, client, resto) {
     }
     borradosPendientes.delete(chatId);
     const hecho = db.borrarDatosDePersona(pendiente.ids);
-    for (const id of hecho.llmIds) require("./llm").expulsar(id);
+    for (const id of hecho.llmIds) require("../llm/llm").expulsar(id);
     const lineas = listarDatos(hecho);
     console.log(`🗑️ Datos de una persona borrados a pedido (${lineas.length} tipos).`);
     return message.reply(
@@ -1534,7 +1534,7 @@ async function handleCommand(message, client) {
     
   } catch (error) {
     // Tapando keys: /mbot llm api add lleva una y no puede terminar en un log.
-    console.error(`❌ Error fatal en handleCommand (Comando: ${comandoParaLog(require("./llm-api").taparKeys(message.body))}):`, error);
+    console.error(`❌ Error fatal en handleCommand (Comando: ${comandoParaLog(require("../llm/llm-api").taparKeys(message.body))}):`, error);
     return message.reply("⚠️ ¡Uy! Me tropecé con un cable interno procesando eso. Denme unos minutos que me reinicio.");
   }
 }

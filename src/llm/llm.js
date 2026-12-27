@@ -12,13 +12,13 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { fork } = require("child_process");
-const db = require("./database");
-const P = require("./llm-protocol");
+const db = require("../services/database");
+const P = require("./protocol");
 const llmApi = require("./llm-api");
 
-const GATEWAY_PATH = path.join(__dirname, "llm-gateway.js");
-const PROTOCOLO_PATH = path.join(__dirname, "llm-protocol.js");
-const AGENTE_PATH = path.join(__dirname, "motibot-agent.js");
+const GATEWAY_PATH = path.join(__dirname, "gateway.js");
+const PROTOCOLO_PATH = path.join(__dirname, "protocol.js");
+const AGENTE_PATH = path.join(__dirname, "..", "..", "agent", "motibot-agent.js");
 const WS_DIR = path.dirname(require.resolve("ws/package.json"));
 
 const LLM_PORT = Number(process.env.LLM_PORT) || 3002;
@@ -161,7 +161,7 @@ function iniciarGateway() {
     codigoAgente = fs.readFileSync(AGENTE_PATH, "utf8")
       .replace('"__MOTIBOT_SERVER__"', JSON.stringify(urlWebSocket()));
   } catch (e) {
-    console.warn("⚠️ [llm] No encontré motibot-agent.js para servirlo:", e.message);
+    console.warn("⚠️ [llm] No encontré agent/motibot-agent.js para servirlo:", e.message);
   }
 
   gateway = fork(GATEWAY_PATH, [], {
@@ -240,8 +240,8 @@ function huellaAgente() {
 function descargaAgente() {
   const base = `https://github.com/${REPO_AGENTE}/blob/main`;
   return {
-    instalador: `${base}/instalador/instalar-motibot.ps1`,
-    codigo: `${base}/motibot-agent.js`,
+    instalador: `${base}/agent/instalador/instalar-motibot.ps1`,
+    codigo: `${base}/agent/motibot-agent.js`,
     explicacion: `${base}/docs/AGENTE.md`,
     huella: huellaAgente(),
   };

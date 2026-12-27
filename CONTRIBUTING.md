@@ -24,7 +24,7 @@ dependencias), abrí primero un issue para charlarlo y no trabajar de más.
 ## Probar en local
 
 Seguí el [Setup del README](README.md#setup). Para probar con un WhatsApp real
-sin tocar producción, usá `./start.ps1` (Docker); ver
+sin tocar producción, usá `./scripts/start.ps1` (Docker); ver
 [Probar en local con Docker](README.md#probar-en-local-con-docker-antes-de-deployar).
 Usá un número de prueba, no tu WhatsApp personal.
 

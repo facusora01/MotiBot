@@ -3,7 +3,7 @@ module.exports = {
   apps: [
     {
       name: "motibot",
-      script: "index.js",
+      script: "src/index.js",
       cwd: __dirname,
 
       node_args: "--max-old-space-size=512", // heap del proceso Node, no del renderer Chromium

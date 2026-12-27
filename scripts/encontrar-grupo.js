@@ -1,7 +1,7 @@
 // Ejecutá este script UNA SOLA VEZ para ver los IDs de tus grupos.
 // Luego copiá el que querés en el .env como GRUPO_ID.
 
-require("dotenv").config();
+require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") });
 const { Client, LocalAuth } = require("whatsapp-web.js");
 const qrcode = require("qrcode-terminal");
 

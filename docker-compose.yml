@@ -13,6 +13,6 @@ services:
       # Además, tras reinicios inestables el bot borra esta carpeta para forzar
       # re-vinculación — apuntando acá, ese borrado no se lleva puesta tu sesión.
       # Sigue siendo un volumen: sobrevive a reinicios y permite probar el
-      # backup/restore de session-backup.js entre arranques.
+      # backup/restore de src/services/session-backup.js entre arranques.
       - ./bot_session_test:/app/bot_session
     restart: unless-stopped

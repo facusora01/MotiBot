@@ -5,7 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const BASE = path.join(__dirname, "bot_session");
+const BASE = path.join(__dirname, "..", "..", "bot_session");
 const SESSION_DIR = path.join(BASE, "session-motibot");
 const BACKUP_DIR = path.join(BASE, "session-backup");
 
