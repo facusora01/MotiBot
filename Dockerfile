@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
 
-# Mismo path de Chromium que el deploy real → index.js lo lee de CHROMIUM_PATH.
+# Mismo path de Chromium que el deploy real → src/index.js lo lee de CHROMIUM_PATH.
 ENV CHROMIUM_PATH=/usr/bin/chromium \
     NODE_ENV=production
 
@@ -27,4 +27,4 @@ COPY . .
 
 EXPOSE 3001
 
-CMD ["node", "index.js"]
+CMD ["node", "src/index.js"]

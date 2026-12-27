@@ -1,14 +1,14 @@
 // Prueba el mail de alerta sin esperar a que el bot se desconecte.
 //
-//   node probar-mail.js
+//   node scripts/probar-mail.js
 //
 // Existe porque el aviso de re-vinculación es lo único que avisa que hay que
 // tocar el bot, y solo se descubre que está roto el día que hace falta — con el
 // bot caído, que es cuando menos se puede diagnosticar. Esto lo verifica en frío.
-require("dotenv").config();
+require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") });
 
-const { alertarRevinculacion } = require("./notify");
-const { getTunnelUrl } = require("./tunnel-url");
+const { alertarRevinculacion } = require("../src/services/notify");
+const { getTunnelUrl } = require("../src/services/tunnel-url");
 
 function estado(nombre, valor, obligatoria = true) {
   if (valor) return `  ✅ ${nombre}`;

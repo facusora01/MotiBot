@@ -1,7 +1,7 @@
-# start.ps1 — Levanta MotiBot en Docker para pruebas locales (pre-producción).
+﻿# scripts/start.ps1 — Levanta MotiBot en Docker para pruebas locales (pre-producción).
 # Build + up en segundo plano y luego sigue los logs (ahí aparece el QR/pairing).
 $ErrorActionPreference = "Stop"
-Set-Location -Path $PSScriptRoot
+Set-Location -Path (Split-Path -Parent $PSScriptRoot)
 
 # 1. Docker disponible?
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {

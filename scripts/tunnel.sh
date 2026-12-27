@@ -6,10 +6,10 @@
 # siempre usa la URL vigente sin depender del sed del deploy ni reiniciar el bot.
 #
 # Uso (vía PM2):
-#   pm2 start ./tunnel.sh --name cloudflare-tunnel --interpreter bash -- 3001
+#   pm2 start ./scripts/tunnel.sh --name cloudflare-tunnel --interpreter bash -- 3001
 set -uo pipefail
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 URL_FILE="$(pwd)/.tunnel_url"
 PORT="${1:-3001}"
 

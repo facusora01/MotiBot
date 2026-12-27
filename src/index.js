@@ -1,4 +1,4 @@
-require("dotenv").config();
+require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") });
 
 // WA Web (sep-2026) dejó de aceptar el __x_id vacío que la 1.34.7 copia del
 // modelo de media al mensaje: fotos, videos, audios y documentos fallan con
@@ -37,24 +37,24 @@ const qrcode = require("qrcode-terminal");
 const cron = require("node-cron");
 const fs = require("fs");
 const path = require("path");
-const { ocultarId, chatParaLog, comandoParaLog, horaParaLog } = require("./log-privado");
-const db = require("./database");
-const { getPhraseInstant, iniciarPool } = require("./phrases");
-const { handleCommand, handleReaction, esSuperAdmin } = require("./commands");
-const { alertarRevinculacion } = require("./notify");
-const { respaldarSesion, restaurarSesionSiHaceFalta, borrarSesionYBackup } = require("./session-backup");
-const { getTunnelUrl } = require("./tunnel-url");
-const live = require("./live");
-const llm = require("./llm");
-const { traducirComando, PALABRAS_RAIZ } = require("./comandos-en");
-const { taparKeys } = require("./llm-api");
-const archivos = require("./archivos");
-const sticker = require("./sticker");
+const { ocultarId, chatParaLog, comandoParaLog, horaParaLog } = require("./services/log-privado");
+const db = require("./services/database");
+const { getPhraseInstant, iniciarPool } = require("./bot/phrases");
+const { handleCommand, handleReaction, esSuperAdmin } = require("./bot/commands");
+const { alertarRevinculacion } = require("./services/notify");
+const { respaldarSesion, restaurarSesionSiHaceFalta, borrarSesionYBackup } = require("./services/session-backup");
+const { getTunnelUrl } = require("./services/tunnel-url");
+const live = require("./bot/live");
+const llm = require("./llm/llm");
+const { traducirComando, PALABRAS_RAIZ } = require("./bot/comandos-en");
+const { taparKeys } = require("./llm/llm-api");
+const archivos = require("./media/archivos");
+const sticker = require("./media/sticker");
 
 const HORA_ENVIO = process.env.HORA_ENVIO || "08:00";
 
 // Perfil de Chromium que usa LocalAuth: <dataPath>/session-<clientId>
-const SESSION_DIR = path.join(__dirname, "bot_session", "session-motibot");
+const SESSION_DIR = path.join(__dirname, "..", "bot_session", "session-motibot");
 
 // Limpia locks de un Chromium que no cerró bien (si no: "already running" bloquea
 // el arranque). Seguro: en el arranque el proceso es nuevo (PM2 reinició), así
@@ -243,7 +243,7 @@ console.log(`📌 WhatsApp Web fijado en ${WA_WEB_VERSION}`);
 const client = new Client({
   authStrategy: new LocalAuth({
     clientId: "motibot",
-    dataPath: "./bot_session"
+    dataPath: path.join(__dirname, "..", "bot_session")
   }),
   webVersion: WA_WEB_VERSION,
   webVersionCache: { type: "remote", remotePath: WA_WEB_URL },
@@ -271,13 +271,13 @@ const client = new Client({
 const PAIR_TOKEN = process.env.PAIR_TOKEN || "";
 // Vive fuera de session-motibot/ (sobrevive al logout) para distinguir primer
 // setup (no alarmar) de re-vinculación tras perder sesión (sí alarmar).
-const LINKED_MARKER = path.join(__dirname, "bot_session", ".was_linked");
+const LINKED_MARKER = path.join(__dirname, "..", "bot_session", ".was_linked");
 
 // Tras LOGOUT o inestabilidad repetida la sesión queda inválida y reiniciar sin
 // más solo repite el loop de re-inject. Contamos reinicios inestables seguidos
 // (marcador en disco); al límite, borramos sesión+backup antes del próximo boot.
-const CLEAN_FLAG = path.join(__dirname, "bot_session", ".clean_on_boot");
-const UNSTABLE_COUNTER = path.join(__dirname, "bot_session", ".unstable_count");
+const CLEAN_FLAG = path.join(__dirname, "..", "bot_session", ".clean_on_boot");
+const UNSTABLE_COUNTER = path.join(__dirname, "..", "bot_session", ".unstable_count");
 const LIMITE_INESTABLE = 2;
 
 function leerContadorInestable() {
@@ -291,7 +291,7 @@ function resetContadorInestable() {
 // Persistido en 'ready' desde client.info.wid, fuera de session-motibot/ para
 // sobrevivir al logout. Prioridad: BOT_PHONE del .env, si no, este marcador —
 // así tras el primer QR las siguientes re-vinculaciones no necesitan el .env.
-const BOT_PHONE_MARKER = path.join(__dirname, "bot_session", ".bot_phone");
+const BOT_PHONE_MARKER = path.join(__dirname, "..", "bot_session", ".bot_phone");
 function getBotPhone() {
   const env = (process.env.BOT_PHONE || "").replace(/\D/g, "");
   if (env) return env;
@@ -455,7 +455,7 @@ client.on("ready", async () => {
 
   // Los grupos que quedaron con el nombre de relleno ("Equipo 0591") se
   // intentan leer de nuevo en cada arranque, no solo al listar con /admin.
-  await require("./panel").recuperarNombres(client, db.getActiveGroups()).catch(() => 0);
+  await require("./bot/panel").recuperarNombres(client, db.getActiveGroups()).catch(() => 0);
   const groups = db.getActiveGroups();
   console.log(`📋 Grupos activos: ${groups.length}`);
   groups.forEach((g) => console.log(`   • ${chatParaLog(g.group_id, g.group_name)}`));
@@ -766,7 +766,7 @@ async function processMessage(message) {
 
   // Lo que mandamos con un LLM jamás se procesa: ni como comando ni como
   // pregunta. (Igual no podría: nunca empieza con "/" ni "@", ver
-  // llm-protocol.js.)
+  // src/llm/protocol.js.)
   if (message.fromMe && live.esRespuestaLLM(message.body)) return;
 
   // Modo live: "@MotiBot <pregunta>" o un reply a una respuesta del LLM. Va
@@ -854,7 +854,7 @@ client.on("message_create", processMessage);
 
 // Admin dado de alta o de baja en un grupo: el caché de isAdmin (2 min) no
 // puede dejar actuar a quien ya no es admin.
-client.on("group_admin_changed", () => require("./commands").clearAdminCache());
+client.on("group_admin_changed", () => require("./bot/commands").clearAdminCache());
 
 // Votación de ideas: solo nos interesan las reacciones sobre un listado de
 // /ideas; el resto ni toca la base (handleReaction corta si no hay poll).
@@ -1057,7 +1057,7 @@ app.use(express.json());
 const PORT = process.env.PORT || 3001;
 
 // Paneles web de frases e ideas, con su llave (ver panel-web.js).
-const { montarPanel, limiteLlave, llaveValida, safeHTML } = require("./panel-web");
+const { montarPanel, limiteLlave, llaveValida, safeHTML } = require("./bot/panel-web");
 montarPanel(app);
 
 // Muestra el código de pairing EN VIVO. El mail manda acá. Token-protegida.

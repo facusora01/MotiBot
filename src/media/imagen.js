@@ -1,6 +1,6 @@
 // Sanea una imagen que mandó un agente antes de que llegue a WhatsApp.
 //
-// El trabajo lo hace imagen-sanitizer.js en un proceso aparte, uno por
+// El trabajo lo hace sanitizer.js en un proceso aparte, uno por
 // imagen: si una imagen armada para atacar lograra algo, sería adentro de un
 // proceso encerrado, sin archivos ni programas, que muere a los pocos
 // segundos. Este módulo solo lo lanza (un fork de un archivo fijo, con
@@ -8,7 +8,7 @@
 const path = require("path");
 const { fork } = require("child_process");
 
-const SANITIZER_PATH = path.join(__dirname, "imagen-sanitizer.js");
+const SANITIZER_PATH = path.join(__dirname, "sanitizer.js");
 const JPEG_DIR = path.dirname(require.resolve("jpeg-js/package.json"));
 const TIMEOUT = 20 * 1000;
 

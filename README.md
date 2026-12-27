@@ -12,32 +12,47 @@ historia y carry) se separó en su propio proyecto, `motibot-granos`.
 ## Estructura
 
 ```
-MotivationBot/
-├── index.js            ← Bot principal: cliente WhatsApp, cron, servidor web, watchdog
-├── commands.js         ← Lógica de los comandos y de la votación de ideas
-├── database.js         ← SQLite (grupos, settings, frases custom, cumpleaños, ideas)
-├── phrases.js          ← Frases locales + pool de frases remotas (APIs externas)
-├── notify.js           ← Alerta por mail cuando el bot pierde la sesión
-├── session-backup.js   ← Backup/restore de la sesión de WhatsApp
-├── tunnel-url.js        ← Lee la URL vigente del túnel de Cloudflare
-├── tunnel.sh            ← Wrapper de cloudflared (persiste la URL en .tunnel_url)
-├── live.js              ← /mbot live y /mbot llm (LLMs de la comunidad)
-├── llm.js               ← Lanza el gateway encerrado y le habla por IPC
-├── llm-gateway.js       ← Proceso aislado que recibe a los agentes por WebSocket
-├── llm-protocol.js      ← Protocolo (texto e imágenes) y limpieza de respuestas
-├── imagen.js            ← Lanza el saneador de imágenes, uno por imagen
-├── imagen-sanitizer.js  ← Proceso aislado que rehace cada imagen desde los píxeles
-├── motibot-agent.js     ← Agente que corre cada usuario al lado de su Ollama
-├── instalador/          ← Instalador para Windows (acceso directo "MotiBot LLM")
-├── docs/AGENTE.md       ← Qué hace el agente, explicado para quien lo instala
-├── encontrar-grupo.js  ← Script opcional para listar IDs de grupo (no hace
-│                          falta para el uso normal: el bot se suma a un grupo
-│                          con /mbot add, sin necesidad del ID a mano)
-├── ecosystem.config.js ← Config de PM2 (producción)
-├── start.ps1            ← Levanta el bot en Docker para pruebas locales
-├── docker-compose.yml   ← Definición del contenedor de pruebas
-├── Dockerfile           ← Imagen de pruebas (misma base que el server real)
-└── env.example         ← Plantilla de configuración
+MotiBot/
+├── src/
+│   ├── index.js                 ← Bot principal: cliente WhatsApp, cron, servidor web, watchdog
+│   ├── bot/
+│   │   ├── commands.js          ← Lógica de los comandos y de la votación de ideas
+│   │   ├── comandos-en.js       ← Traducción y alias de comandos ES/EN
+│   │   ├── live.js              ← /mbot live y /mbot llm (LLMs de la comunidad)
+│   │   ├── panel.js             ← Panel /admin por WhatsApp
+│   │   ├── panel-web.js         ← Paneles web de frases e ideas
+│   │   ├── phrases.js           ← Frases locales + pool de frases remotas (APIs externas)
+│   │   └── tools.js             ← Herramientas del modo live
+│   ├── llm/
+│   │   ├── llm.js               ← Lanza el gateway encerrado y le habla por IPC
+│   │   ├── gateway.js           ← Proceso aislado que recibe a los agentes por WebSocket
+│   │   ├── protocol.js          ← Protocolo (texto e imágenes) y limpieza de respuestas
+│   │   └── llm-api.js           ← Integración con API de Anthropic (keys de Claude)
+│   ├── media/
+│   │   ├── imagen.js            ← Lanza el saneador de imágenes, uno por imagen
+│   │   ├── sanitizer.js         ← Proceso aislado que rehace cada imagen desde los píxeles
+│   │   ├── archivos.js          ← Descarga y lectura de adjuntos
+│   │   └── sticker.js           ← Conversión de imágenes/videos a stickers
+│   └── services/
+│       ├── database.js          ← SQLite (grupos, settings, frases custom, cumpleaños, ideas)
+│       ├── log-privado.js       ← Redacción de IDs y secretos en logs
+│       ├── notify.js            ← Alerta por mail cuando el bot pierde la sesión
+│       ├── session-backup.js    ← Backup/restore de la sesión de WhatsApp
+│       └── tunnel-url.js        ← Lee la URL vigente del túnel de Cloudflare
+├── agent/
+│   ├── motibot-agent.js         ← Agente que corre cada usuario al lado de su Ollama
+│   └── instalador/              ← Instalador para Windows (acceso directo "MotiBot LLM")
+├── scripts/
+│   ├── encontrar-grupo.js       ← Script opcional para listar IDs de grupo
+│   ├── probar-mail.js           ← Prueba de alerta SMTP en frío
+│   ├── tunnel.sh                ← Wrapper de cloudflared (persiste la URL en .tunnel_url)
+│   └── start.ps1                ← Levanta el bot en Docker para pruebas locales
+├── docs/AGENTE.md               ← Qué hace el agente, explicado para quien lo instala
+├── tests.js                     ← Tests automatizados
+├── ecosystem.config.js          ← Config de PM2 (producción)
+├── docker-compose.yml           ← Definición del contenedor de pruebas
+├── Dockerfile                   ← Imagen de pruebas (misma base que el server real)
+└── env.example                  ← Plantilla de configuración
 ```
 
 ---
@@ -60,7 +75,7 @@ traductor. Ver los comentarios en `env.example` para el detalle de cada uno.
 
 ### 3. Vincular WhatsApp
 ```bash
-node index.js
+node src/index.js
 ```
 Al arrancar sin sesión, el bot muestra un QR en la consola: escaneálo desde
 WhatsApp (Dispositivos vinculados → Vincular un dispositivo).
@@ -161,11 +176,11 @@ reciben los agentes v2 en adelante; los viejos siguen andando sin memoria.
 
 ## Probar en local con Docker (antes de deployar)
 
-`start.ps1` levanta el bot dockerizado para probar cambios sin tocar el
+`scripts/start.ps1` levanta el bot dockerizado para probar cambios sin tocar el
 servidor de producción:
 
 ```powershell
-./start.ps1
+./scripts/start.ps1
 ```
 
 Hace todo el setup: crea el `.env` desde `env.example` si no existe, buildea
@@ -200,12 +215,12 @@ memoria (600MB) para reciclar el proceso si Chromium pierde memoria.
 
 ### Túnel público (opcional, para `/pair` y `/mbot list`)
 
-Si corrés el bot en un servidor sin dominio propio, `tunnel.sh` levanta un
+Si corrés el bot en un servidor sin dominio propio, `scripts/tunnel.sh` levanta un
 quick tunnel de Cloudflare y mantiene `.tunnel_url` actualizado aunque el
 túnel reinicie solo:
 
 ```bash
-pm2 start ./tunnel.sh --name cloudflare-tunnel --interpreter bash -- 3001
+pm2 start ./scripts/tunnel.sh --name cloudflare-tunnel --interpreter bash -- 3001
 ```
 
 ### LLMs de la comunidad (Tailscale Funnel)
@@ -245,7 +260,7 @@ Funnel la ruta o no.
   (texto) e `image_part` (pedazos de un JPEG en base64, de hasta 12 KB, solo
   para un pedido de imagen que hizo el bot, en orden). Cualquier otra cosa
   corta la conexión, y ningún mensaje pasa de 16 KB.
-- Una imagen nunca se publica tal cual llega: `imagen-sanitizer.js`, en un
+- Una imagen nunca se publica tal cual llega: `src/media/sanitizer.js`, en un
   proceso aparte encerrado igual que el gateway, la decodifica con un
   decodificador en JavaScript puro (sin código en C), con tope de resolución
   y memoria, y arma un JPEG nuevo desde los píxeles: sin metadatos ni nada

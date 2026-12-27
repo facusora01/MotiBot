@@ -6,10 +6,10 @@
 // libre: solo completa los huecos de una lista fija, con valores validados.
 const fs = require("fs");
 const path = require("path");
-const db = require("./database");
-const { pareceKey } = require("./llm-api");
+const db = require("../services/database");
+const { pareceKey } = require("../llm/llm-api");
 
-const DOCS_DIR = path.join(__dirname, "docs", "ai");
+const DOCS_DIR = path.join(__dirname, "..", "..", "docs", "ai");
 const TOPE_RESULTADO = 4000; // caracteres que vuelven al modelo por herramienta
 
 // Los temas salen de los archivos que hay: un nombre que no está en la lista
@@ -242,7 +242,7 @@ function ejecutarPropia(nombre, args, ctx) {
 // para cambiar algo, el modelo le dice al dueño qué comando correr. Los
 // documentos de gestión viven en docs/ai-admin/, aparte de docs/ai/: la
 // herramienta pública leer_doc nunca los lista ni los puede leer.
-const ADMIN_DOCS_DIR = path.join(__dirname, "docs", "ai-admin");
+const ADMIN_DOCS_DIR = path.join(__dirname, "..", "..", "docs", "ai-admin");
 const TEMAS_ADMIN = fs.existsSync(ADMIN_DOCS_DIR)
   ? fs.readdirSync(ADMIN_DOCS_DIR).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)).sort()
   : [];

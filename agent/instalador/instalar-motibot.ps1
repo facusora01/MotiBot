@@ -79,9 +79,9 @@ Ok "Ollama instalado"
 if ($Local) { Paso "3/7  Copiando el agente desde $Local" } else { Paso "3/7  Bajando el agente desde GitHub ($Repo)" }
 New-Item -ItemType Directory -Force $Destino | Out-Null
 $archivos = @(
-  @("motibot-agent.js", "motibot-agent.js"),
-  @("instalador/motibot-llm.ps1", "motibot-llm.ps1"),
-  @("instalador/motibot.ico", "motibot.ico")
+  @("agent/motibot-agent.js", "motibot-agent.js"),
+  @("agent/instalador/motibot-llm.ps1", "motibot-llm.ps1"),
+  @("agent/instalador/motibot.ico", "motibot.ico")
 )
 foreach ($a in $archivos) {
   $salida = Join-Path $Destino $a[1]

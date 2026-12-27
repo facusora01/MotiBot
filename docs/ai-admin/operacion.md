@@ -2,8 +2,8 @@
 
 ## Arquitectura
 Bot de WhatsApp con whatsapp-web.js (Chromium por detrás, librería no oficial) + SQLite (`motivacional.db`), corriendo con pm2 en un servidor propio. Un proceso pm2, `motibot` (reinicio automático con backoff y por memoria a 600 MB), más `cloudflare-tunnel`. Piezas:
-- Express en el puerto 3001 (paneles web, página `/pair`), expuesto por un túnel de Cloudflare (`tunnel.sh`); la URL cambia en cada arranque y el bot la lee de `.tunnel_url`.
-- Gateway de LLMs en 127.0.0.1:3002 (`llm-gateway.js`), publicado con Tailscale Funnel en `/motibot-llm`. Ahí se conectan los agentes Ollama de la comunidad (`motibot-agent.js`, corre en la PC de cada persona).
+- Express en el puerto 3001 (paneles web, página `/pair`), expuesto por un túnel de Cloudflare (`scripts/tunnel.sh`); la URL cambia en cada arranque y el bot la lee de `.tunnel_url`.
+- Gateway de LLMs en 127.0.0.1:3002 (`src/llm/gateway.js`), publicado con Tailscale Funnel en `/motibot-llm`. Ahí se conectan los agentes Ollama de la comunidad (`agent/motibot-agent.js`, corre en la PC de cada persona).
 - Keys de Claude de la gente: cifradas en la base con `LLM_KEY_SECRET`.
 
 ## Deploy

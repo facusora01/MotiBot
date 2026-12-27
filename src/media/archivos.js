@@ -6,7 +6,7 @@
 // el bot reinicia. Solo se bajan los archivos de mensajes que le hablan al
 // bot; del resto del chat no se baja nada.
 
-const { pareceKey } = require("./llm-api");
+const { pareceKey } = require("../llm/llm-api");
 
 const IMAGENES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 const TEXTOS = ["text/plain", "text/csv", "text/markdown", "application/json"];

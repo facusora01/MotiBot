@@ -3,7 +3,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 // Configurable para correr pruebas contra una base descartable.
-const DB_PATH = process.env.MOTIBOT_DB || path.join(__dirname, "motivacional.db");
+const DB_PATH = process.env.MOTIBOT_DB || path.join(__dirname, "..", "..", "motivacional.db");
 const db = new Database(DB_PATH);
 // Lo que se borra se pisa con ceros: una key de IA borrada no tiene que quedar
 // recuperable en las páginas libres del archivo.

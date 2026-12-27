@@ -4,7 +4,7 @@
 
 ## Cómo se probó
 
-<!-- npm test, prueba en Docker con start.ps1, en un grupo de prueba, etc. -->
+<!-- npm test, prueba en Docker con scripts/start.ps1, en un grupo de prueba, etc. -->
 
 - [ ] `npm test` pasa
 - [ ] Leí `CONTRIBUTING.md`

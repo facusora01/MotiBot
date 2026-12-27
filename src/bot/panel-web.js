@@ -8,8 +8,8 @@
 // exista o no el chat: el panel no sirve para averiguar qué chats hay.
 const crypto = require("crypto");
 const { rateLimit } = require("express-rate-limit");
-const db = require("./database");
-const { getTunnelUrl } = require("./tunnel-url");
+const db = require("../services/database");
+const { getTunnelUrl } = require("../services/tunnel-url");
 
 const COOKIE = "mbot_llave";
 const COOKIE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -344,7 +344,7 @@ function montarPanel(app) {
 
       try {
         borrar(groupId, ids);
-        console.log(`✅ Se borraron ${ids.length} ${panel} del chat ${require("./log-privado").ocultarId(groupId)}.`);
+        console.log(`✅ Se borraron ${ids.length} ${panel} del chat ${require("../services/log-privado").ocultarId(groupId)}.`);
         res.json({ success: true });
       } catch (error) {
         console.error(`❌ Error borrando ${panel}:`, error);
@@ -376,7 +376,7 @@ const AVISO_PUBLICO = {
 // Los chequeos de admin y de chat registrado los hace quien llama.
 async function mandarLlave(message, client, groupId, panel, aviso = null) {
   // getTunnelUrl() lee la URL vigente del túnel (archivo .tunnel_url que
-  // actualiza tunnel.sh), no una env var congelada.
+  // actualiza scripts/tunnel.sh), no una env var congelada.
   const baseUrl = getTunnelUrl();
   if (!baseUrl) {
     return message.reply("⚠️ Error de configuración: no hay URL de túnel disponible.");
