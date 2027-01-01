@@ -30,6 +30,41 @@ const mockClient = {
   sendMessage: async (id, msg) => console.log(`[MOCK PRIVADO] a ${id}: ${msg.slice(0, 50)}...`)
 };
 
+// The source repeats one quote, then serves others, then its rate limit notice;
+// the translator words the same quote differently on every call.
+async function testPoolSinRepetir() {
+  const fetchReal = global.fetch;
+  const ruta = require.resolve("./src/bot/phrases");
+  const moduloReal = require.cache[ruta];
+  const ninjas = process.env.NINJAS_API_KEY;
+  const originales = [..."AAAAABC"];
+  let traducciones = 0;
+  global.fetch = async (url) => {
+    const json = String(url).includes("mymemory")
+      ? { responseData: { translatedText: `${new URL(url).searchParams.get("q")}#${++traducciones}` } }
+      : originales.length
+        ? [{ q: originales.shift(), a: "X" }]
+        : [{ q: "Too many requests.", a: "zenquotes.io" }];
+    return { ok: true, json: async () => json };
+  };
+  delete process.env.NINJAS_API_KEY;
+  try {
+    delete require.cache[ruta];
+    const { getPhraseInstant } = require("./src/bot/phrases");
+    getPhraseInstant("es"); // empty pool: triggers the refill
+    await new Promise((r) => setTimeout(r, 50));
+    const remotas = Array.from({ length: 5 }, () => getPhraseInstant("es"))
+      .filter((f) => f.autor === "X" || f.autor === "zenquotes.io")
+      .map((f) => f.texto.split("#")[0]);
+    if (remotas.join() === "A,B,C") console.log("✅ Cada frase remota entra una sola vez");
+    else { hasFailed = true; console.error(`❌ Pool con repetidas o avisos: ${remotas.join()}`); }
+  } finally {
+    global.fetch = fetchReal;
+    if (ninjas !== undefined) process.env.NINJAS_API_KEY = ninjas;
+    if (moduloReal) require.cache[ruta] = moduloReal; else delete require.cache[ruta];
+  }
+}
+
 // ─── HELPER MEJORADO ──────────────────────────────────────────────────────────
 async function simulate(text, isAdminFlag = false, fromMe = false, expectedInReply = null) {
   let capturedReply = "";
@@ -1071,6 +1106,9 @@ async function runTests() {
     const { getPhrase } = require("./src/bot/phrases");
     const p = await getPhrase("es");
     console.log(`✅ API Response: ${p.texto.slice(0, 30)}...`);
+
+    console.log("\n--- Test 7b: El pool de frases no repite ---");
+    await testPoolSinRepetir();
 
     console.log("\n--- Test 8: Comando Freq (Límites y DB) ---");
     await simulate("/mbot freq 7", true, false, "1 al 6");
