@@ -1,13 +1,12 @@
 const https = require("https");
 
+// Only sources that return a random quote per request. "Quote of the day"
+// endpoints don't belong here: they return the same quote all day and end up
+// filling the whole pool with it.
 const SOURCES = [
   { id: 'LOCAL', lang: 'es' },
-  { id: 'GITHUB_ES', url: "https://raw.githubusercontent.com/skatox/frases-famosas-latinoamerica/master/frases.json", lang: 'es' },
   { id: 'ZENQUOTES', url: "https://zenquotes.io/api/random", lang: 'en' },
-  { id: 'QUOTABLE', url: "https://api.quotable.io/random", lang: 'en' },
-  { id: 'THEYSAIDSO', url: "https://quotes.rest/qod", lang: 'en' },
-  { id: 'NINJAS', url: "https://api.api-ninjas.com/v1/quotes?category=inspirational", lang: 'en' },
-  { id: 'FAVQS', url: "https://favqs.com/api/qotd", lang: 'en' }
+  { id: 'NINJAS', url: "https://api.api-ninjas.com/v1/quotes?category=inspirational", lang: 'en' }
 ];
 
 async function translateTo(text, lang) {
@@ -44,14 +43,11 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 5000) {
 
 function standardize(data, sourceId) {
   switch (sourceId) {
-    case 'ZENQUOTES': return { texto: data[0].q, autor: data[0].a };
-    case 'QUOTABLE': return { texto: data.content, autor: data.author };
-    case 'THEYSAIDSO': return { texto: data.contents.quotes[0].quote, autor: data.contents.quotes[0].author };
+    case 'ZENQUOTES':
+      // When rate limited it answers 200 with the notice as if it were a quote.
+      if (data[0].a === "zenquotes.io") return null;
+      return { texto: data[0].q, autor: data[0].a };
     case 'NINJAS': return { texto: data[0].quote, autor: data[0].author };
-    case 'FAVQS': return { texto: data.quote.body, autor: data.quote.author };
-    case 'GITHUB_ES': 
-      const item = data[Math.floor(Math.random() * data.length)];
-      return { texto: item.frase || item.texto, autor: item.autor || "Anónimo" };
     default: return null;
   }
 }
@@ -94,12 +90,14 @@ const POOL_MAX = 20;
 const POOL_MIN = 5;
 const pools = { es: [], en: [] };
 const rellenando = { es: false, en: false };
+// Original texts (before translation, which varies between calls) that recently
+// entered each pool, so the same quote is not queued again.
+const RECIENTES_MAX = 100;
+const recientes = { es: [], en: [] };
 
 async function fetchRemota(targetLang) {
-  // translateTo solo traduce en→es, así que para 'en' evitamos fuentes 'es'.
-  let candidatas = SOURCES.filter((s) => s.id !== "LOCAL");
-  if (targetLang === "en") candidatas = candidatas.filter((s) => s.lang === "en");
-  if (!candidatas.length) return null;
+  const candidatas = SOURCES.filter((s) =>
+    s.id !== "LOCAL" && (s.id !== "NINJAS" || process.env.NINJAS_API_KEY));
 
   const source = candidatas[Math.floor(Math.random() * candidatas.length)];
   try {
@@ -114,6 +112,11 @@ async function fetchRemota(targetLang) {
 
     const phrase = standardize(rawData, source.id);
     if (!phrase || !phrase.texto) return null;
+
+    const original = phrase.texto;
+    if (recientes[targetLang].includes(original)) return { repetida: true };
+    recientes[targetLang].push(original);
+    if (recientes[targetLang].length > RECIENTES_MAX) recientes[targetLang].shift();
 
     if (source.lang !== targetLang) {
       phrase.texto = await translateTo(phrase.texto, targetLang);
@@ -133,7 +136,9 @@ async function rellenarPool(lang) {
     while (pools[l].length < POOL_MAX && intentos < POOL_MAX * 2) {
       intentos++;
       const f = await fetchRemota(l);
-      if (f) pools[l].push(f);
+      // Source down or rate limited: stop hammering it, the next refill retries.
+      if (!f) break;
+      if (!f.repetida) pools[l].push(f);
     }
   } finally {
     rellenando[l] = false;
